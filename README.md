@@ -5,25 +5,37 @@ Thanh đen trên cùng chỉ để demo: đổi vai (Người đề nghị / K�
 
 ## Phase 1 · 4 bộ hồ sơ
 
-Mỗi bộ có một kịch bản đi hết luồng: chọn bộ hồ sơ → xem *Bạn cần chuẩn bị* / *AI sẽ làm* → tải chứng từ → trả lời 1 câu hỏi của AI → điền form → bị chặn Gửi vì thiếu 1 hồ sơ bắt buộc → bổ sung / giải trình → Gửi. Kế toán có sẵn 1 ticket cho mỗi bộ.
+**Giai đoạn này AI chỉ validate, không lập hồ sơ.** Người dùng tự nhập form và đính kèm chứng từ trên ePayment. Khi bấm **Gửi**, AI kiểm tra hồ sơ theo checklist; chỉ khi đạt (đủ hồ sơ bắt buộc, cảnh báo đã giải trình) ePayment mới tạo ticket. Chưa đạt thì giữ nguyên form, tab AI chỉ ra thiếu gì; bổ sung / giải trình xong bấm Gửi lại, AI chỉ kiểm tra lại phần đã đổi.
 
-| Bộ hồ sơ | Tình huống mẫu | AI bắt được |
+Trong demo: chọn bộ hồ sơ → bấm *Demo · nhập form như người dùng* (thay cho việc tự gõ) → bấm Gửi → xem kết quả → bổ sung / giải trình → Gửi lại → ticket được tạo. Kế toán có sẵn 1 ticket cho mỗi bộ.
+
+Mỗi hồ sơ trong checklist có 1 mức:
+
+| Mức | Nghĩa | Khi thiếu |
 |---|---|---|
-| Phụ cấp CTP trong nước | Đà Nẵng 02–05/12, 1 người | Thiếu bằng chứng lộ trình chiều về; đề nghị 4 ngày nhưng tờ trình duyệt 3 |
-| Phụ cấp CTP nước ngoài | Singapore 07–10/12 | File check-in không phải boarding pass → thiếu thẻ lên máy bay chiều về; quy đổi định mức USD |
-| Chi phí chuyến công tác có hóa đơn | HCM 09–10/12, 2 người, KS + vé + Grab | Hóa đơn vé 2 khách → bắt buộc bảng kê sử dụng vé; 1 chuyến Grab ngoài ngày công tác; tách ngân sách theo bộ phận |
-| Tiếp khách | Nhà hàng 10.763.700đ, tự quẹt thẻ | Hóa đơn "theo bảng kê" → thiếu bảng kê món; vượt hạn mức TTKD; tự ghi file theo dõi hạn mức |
+| **B** | Mọi đề nghị của khoản chi đều phải có | Không gửi được |
+| **ĐK1** | Cần khi điều kiện xảy ra, biết ngay từ đề nghị (số tiền, người nhận, hình thức trả...) | Điều kiện xảy ra thì như B |
+| **ĐK2** | Phải đọc hồ sơ hoặc cân nhắc mới biết | AI nhắc; người lập bấm *Không có hồ sơ này* + ghi lý do thì vẫn gửi được, kế toán cho nợ hoặc yêu cầu bổ sung |
 
-Checklist Phase 1 (trang Cấu hình) lấy từ phiếu khảo sát FCI, cột B / ĐK. Số định mức trong kịch bản là số mẫu.
+Hóa đơn điện tử cần đủ XML và PDF. Checklist chỉ kiểm có / không có hồ sơ, không kiểm định mức, hạn mức.
+
+| Bộ hồ sơ (dòng Checklist FCI) | Tình huống mẫu | AI bắt được |
+|---|---|---|
+| Phụ cấp CTP trong nước (1) | Đà Nẵng 02–05/12 | B: tờ trình cử đi chưa duyệt xong · ĐK2: chưa có giấy đi đường / bằng chứng lộ trình |
+| Phụ cấp CTP nước ngoài (2) | Singapore 07–10/12 | B: file check-in không phải boarding pass → thiếu thẻ lên máy bay chiều về |
+| Chi phí chuyến công tác có hóa đơn (3) | HCM 09–10/12, KS + vé + Grab | B: hóa đơn Grab thiếu XML · ĐK1: tự thanh toán → cần ủy quyền thanh toán · ĐK2: vé 2 khách → bảng kê sử dụng vé |
+| Tiếp khách (5) | Nhà hàng, tự quẹt thẻ | B: chưa cập nhật file theo dõi hạn mức TTKD · ĐK2: hóa đơn "theo bảng kê" → thiếu bảng kê món |
+
+Checklist lấy từ folder *FPT - Checklist ho so thanh toan* (10 pháp nhân, `js/checklists.js`); demo chạy theo checklist FCI. Trang Cấu hình xem được checklist từng pháp nhân.
 Hai kịch bản cũ (Công tác HCM nhiều người, Vệ sinh VP có trả trước) để ở nhóm *Mẫu nâng cao*.
 
 ## Phạm vi màn hình
 
 | Màn | Nội dung |
 |---|---|
-| Người đề nghị · tab AI | Chọn đơn vị phê duyệt → tải chứng từ → AI hỏi xác nhận chỗ chưa chắc → điền nháp form → kiểm tra **theo từng khoản** (checklist, thiếu gì, phân bổ ngân sách) + mục **Vấn đề chung** → giải trình / tải bổ sung / chỉ định loại hồ sơ / dẫn chiếu ticket khác → Lịch sử phiên bản |
+| Người đề nghị · tab AI | Chọn đơn vị phê duyệt → xem checklist bộ hồ sơ → tự nhập form, đính kèm chứng từ → bấm Gửi → AI kiểm tra **theo từng khoản** (checklist, thiếu gì, phân bổ ngân sách) + mục **Vấn đề chung** → giải trình / tải bổ sung / chỉ định loại hồ sơ / dẫn chiếu ticket khác → Lịch sử phiên bản |
 | Kế toán · tab AI | Danh sách đề nghị AI đã đọc trước → rà soát theo từng khoản kèm giải trình → Chấp nhận / Yêu cầu bổ sung → kế toán tự tải bổ sung (chỉ kiểm tra lại khoản đó) |
-| Cấu hình checklist | Checklist theo đơn vị, mỗi dòng là **Bắt buộc** (chặn Gửi) hoặc **Cảnh báo** (cho giải trình), có phiên bản |
+| Cấu hình checklist | Checklist theo pháp nhân: khoản chi → hồ sơ cần có với mức B / ĐK1 / ĐK2 và điều kiện |
 
 Phase 1 chỉ bật AI cho loại Thanh toán. Tạm ứng thêm ở Phase 2, trả trước / hoàn ứng ở Phase 3.
 
@@ -33,7 +45,7 @@ EOS và ePayment là hai hệ thống riêng. Tab AI tự chứa toàn bộ giao
 ePayment chỉ cần làm 4 điểm nối (gói trong SDK hoặc khung nhúng đều được):
 
 1. **Ngữ cảnh** — báo cho tab AI: người dùng, đơn vị phê duyệt, loại thanh toán, mã ticket.
-2. **Nhận bản nháp** — AI trả về header + danh sách khoản + dòng phân bổ; ePayment đổ vào form.
+2. **Gửi dữ liệu form khi bấm Gửi** — header, danh sách khoản, file đính kèm; AI trả kết quả đạt / chưa đạt.
 3. **Báo khi form đổi** — chỉ cần các trường quan trọng: số tiền, nhà cung cấp, người nhận / tài khoản. Đổi diễn giải không cần báo.
 4. **Khóa nút Gửi** — theo trạng thái AI trả về. Nếu không khóa được nút trên giao diện, chặn ở máy chủ khi bấm Gửi (gọi API kết quả kiểm tra của EOS).
 
@@ -50,7 +62,8 @@ Nguyên tắc phía EOS:
 ```
 index.html
 css/styles.css     giao diện ePayment (giữ nguyên) + tab AI
-js/data.js         dữ liệu mẫu: 4 bộ Phase 1 + 2 mẫu nâng cao, checklist theo phase, danh sách ticket
+js/checklists.js   checklist 10 pháp nhân (sinh từ các file .xlsx)
+js/data.js         dữ liệu mẫu: 4 bộ Phase 1 + 2 mẫu nâng cao, danh sách ticket
 js/epayment.js     màn ePayment (mô phỏng)
 js/ai-panel.js     tab Trợ lý AI
 js/app.js          thanh demo + trang cấu hình checklist

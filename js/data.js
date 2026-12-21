@@ -7,9 +7,10 @@ window.EOS_DATA = (() => {
   const ACC = { email: 'LanPT.KT@FPT.COM', name: 'Lan PT (Kế toán)', short: 'lanpt.kt@fpt.com' };
 
   const APPROVAL_UNITS = [
-    { id: 'FCI.FCI HN.AI', legal: 'FCI - Cty TNHH FPT Smart Cloud', checklist: 'Checklist FCI v3', from: '01-12-2026' },
-    { id: 'FCI.FCI HN.FHO', legal: 'FCI - Cty TNHH FPT Smart Cloud', checklist: 'Checklist FCI v3', from: '01-12-2026' },
-    { id: 'FIS.FIS HN.ERP', legal: 'FIS - Cty TNHH Hệ thống Thông tin FPT', checklist: 'Chưa cấu hình', from: null },
+    { id: 'FCI.FCI HN.AI', legal: 'FCI - Cty TNHH FPT Smart Cloud', checklist: 'Checklist FCI', from: '01-12-2026', co: 'FCI' },
+    { id: 'FCI.FCI HN.FHO', legal: 'FCI - Cty TNHH FPT Smart Cloud', checklist: 'Checklist FCI', from: '01-12-2026', co: 'FCI' },
+    { id: 'FIS.FIS HN.ERP', legal: 'FIS - Cty TNHH Hệ thống Thông tin FPT', checklist: 'Checklist FIS', from: '01-12-2026', co: 'FIS' },
+    { id: 'FPT.FPT HN.LAB', legal: 'Một đơn vị chưa gửi checklist', checklist: 'Chưa cấu hình', from: null },
   ];
 
   // Phase 1 chỉ bật AI cho loại Thanh toán. Tạm ứng thêm ở Phase 2, trả trước / hoàn ứng ở Phase 3.
@@ -198,8 +199,9 @@ window.EOS_DATA = (() => {
 
   // =====================================================================
   // PHASE 1 · 4 bộ hồ sơ (theo phiếu khảo sát FCI, cột B / ĐK, QĐ 03)
-  // Mỗi bộ có: prep = hồ sơ cần chuẩn bị, aiDoes = AI sẽ làm gì; để người dùng hình dung trước khi tải.
-  // Số liệu định mức là số mẫu, chờ kế toán FCI xác nhận.
+  // Mỗi bộ có: prep = hồ sơ cần chuẩn bị, aiDoes = AI kiểm tra gì khi bấm Gửi. AI chỉ validate, không lập hồ sơ.
+  // questions: không dùng ở chế độ chỉ validate (giữ lại cho giai đoạn hỗ trợ tạo hồ sơ sau này).
+  // Checklist chỉ kiểm có / không có hồ sơ và tính hợp lệ. Định mức, hạn mức không kiểm ở đây.
   // =====================================================================
   const ME_BANK = { acc: '**** 1908', name: 'NGOC DB', bank: 'Ngân hàng Mẫu', branch: 'CN Hà Nội' };
   const ME = 'Ngọc DB (cá nhân)';
@@ -211,11 +213,12 @@ window.EOS_DATA = (() => {
     name: 'Phụ cấp công tác phí trong nước',
     paymentType: 'Thanh toán', secs: 6,
     title: 'Phụ cấp công tác Đà Nẵng 02–05/12/2026',
+    row: '1',
     prep: [
-      ['B', 'Quyết định / Tờ trình cử đi công tác đã duyệt', ''],
-      ['ĐK', 'Giấy đi đường hoặc bằng chứng lộ trình (vé tàu, vé xe, boarding pass)', 'Khi tờ trình không ghi kèm lộ trình'],
+      ['B', 'QĐ / Tờ trình cử đi công tác', ''],
+      ['ĐK2', 'Giấy đi đường, hoặc QĐ cử đi kèm bằng chứng lộ trình (vé, boarding pass)', 'Cần khi không phải sale đi công tác gặp khách hàng'],
     ],
-    aiDoes: ['Đọc người đi, nơi đến, thời gian trên tờ trình', 'Tính số ngày, tra định mức theo cấp nhân sự (QĐ 05 của FCI)', 'Đối chiếu lộ trình với tờ trình', 'Tìm đề nghị khác trùng ngày'],
+    aiDoes: ['Nhận diện khoản chi trên đề nghị: dòng 1 "Phụ cấp công tác phí trong nước"', 'Kiểm tra có tờ trình cử đi công tác, đã duyệt đủ', 'Nhắc giấy đi đường / bằng chứng lộ trình nếu thiếu', 'Kiểm tra hợp lệ: chữ ký, ngày tháng khớp đề nghị'],
     files: [
       { name: 'TT công tác 88123.pdf', type: 'Tờ trình công tác · 2 người', item: 1 },
       { name: 'Giấy đi đường_NgocDB.pdf', type: 'Giấy đi đường', item: 1 },
@@ -231,22 +234,20 @@ window.EOS_DATA = (() => {
     items: [
       {
         no: 1, kind: 'Phụ cấp lưu trú 4 ngày', group: 'Phụ cấp công tác phí trong nước',
-        invoice: { type: 'Phụ cấp CTP trong nước', so: 'TT 88123', kh: '', date: '05-12-2026', mst: '', ncc: ME, goods: 'Phụ cấp 4 ngày × 200.000', amount: 800000, vat: 0, total: 800000 },
+        invoice: { type: 'Phụ cấp CTP trong nước', so: 'TT 88123', kh: '', date: '05-12-2026', mst: '', ncc: ME, goods: 'Phụ cấp công tác 4 ngày', amount: 800000, vat: 0, total: 800000 },
         docs: ['TT công tác 88123.pdf', 'Giấy đi đường_NgocDB.pdf', 'Vé tàu SE1 HN-DN.jpg'],
         alloc: [{ who: 'Ngọc DB · 02–05/12', budget: BUDGET.PMO, period: '12-2026', amount: 800000 }],
         checks: [
-          { id: 'k3-1', level: 'B', title: 'Tờ trình cử đi công tác', status: 'ok', detail: 'TT 88123 đã duyệt đủ 3 cấp: Đà Nẵng, 02–04/12/2026.' },
-          { id: 'k3-2', level: 'B', title: 'Thiếu bằng chứng lộ trình chiều về', status: 'missing',
-            detail: 'Tờ trình không kèm lộ trình nên cần giấy đi đường hoặc bằng chứng lộ trình. Giấy đi đường chưa có xác nhận nơi đến, vé tàu chỉ có chiều đi. Tải giấy đi đường đã xác nhận, hoặc vé / boarding pass chiều về.', actions: ['upload', 'sample'] },
-          { id: 'k3-3', level: 'W', title: 'Đề nghị 4 ngày, tờ trình duyệt 3 ngày', status: 'warn',
-            detail: 'Ngày 05/12 nằm ngoài tờ trình (02–04/12): 1 ngày × 200.000 = 200.000đ. Giải trình hoặc tải tờ trình gia hạn.', actions: ['explain', 'upload'] },
-          { id: 'k3-4', level: 'B', title: 'Định mức phụ cấp', status: 'ok', detail: 'Cấp Chuyên viên: 200.000đ/ngày theo QĐ 05-QD/NS/HDCV/FC. 4 ngày = 800.000đ.' },
-          { id: 'k3-5', level: 'I', title: 'Không trùng ngày với đề nghị khác', status: 'info', detail: 'Không có đề nghị phụ cấp hay tạm ứng nào khác của bạn cho 02–05/12.' },
+          { id: 'k3-1', level: 'B', title: 'Tờ trình cử đi công tác chưa duyệt xong', status: 'missing',
+            detail: 'TT 88123 mới có chữ ký người đi và trưởng bộ phận, chưa có chữ ký Giám đốc. Tải bản đã duyệt đủ.', actions: ['upload'] },
+          { id: 'k3-2', level: 'K2', title: 'Chưa có giấy đi đường hoặc bằng chứng lộ trình', status: 'warn',
+            detail: 'Giấy đi đường chưa có xác nhận nơi đến, vé tàu chỉ có chiều đi. Nếu bạn là sale đi gặp khách hàng thì không cần: xác nhận không có và ghi lý do.', actions: ['upload', 'waive'] },
+          { id: 'k3-3', level: 'I', title: 'Ngày trên đề nghị khớp tờ trình', status: 'info', detail: 'Đà Nẵng 02–05/12/2026.' },
         ],
       },
     ],
     general: [],
-    validated: ['Người nhận tiền là người đi công tác', 'Tài khoản **** 1908 khớp hồ sơ nhân sự', 'Ngân sách PMO kỳ 12-2026 còn đủ'],
+    validated: ['Khoản chi khớp dòng 1 của Checklist FCI', 'Người nhận tiền là người đi công tác'],
   };
 
   // ---------- Bộ 2: Phụ cấp công tác phí nước ngoài ----------
@@ -256,11 +257,12 @@ window.EOS_DATA = (() => {
     name: 'Phụ cấp công tác phí nước ngoài',
     paymentType: 'Thanh toán', secs: 7,
     title: 'Phụ cấp công tác Singapore 07–10/12/2026',
+    row: '2',
     prep: [
-      ['B', 'Quyết định cử đi công tác nước ngoài', ''],
+      ['B', 'QĐ / Tờ trình cử đi công tác nước ngoài', ''],
       ['B', 'Thẻ lên máy bay (boarding pass) cả chiều đi và chiều về', 'Ảnh chụp từ app hãng bay cũng được'],
     ],
-    aiDoes: ['Đọc nước đến, thời gian trên QĐ', 'Đối chiếu ngày bay trên boarding pass với QĐ', 'Tra định mức theo nước đến (QĐ 03 của FCI), quy đổi tỷ giá', 'Nhận ra file không phải boarding pass (email check-in, lịch trình)'],
+    aiDoes: ['Nhận diện khoản chi: dòng 2 "Phụ cấp công tác phí nước ngoài"', 'Kiểm tra có QĐ cử đi công tác, đã ký', 'Kiểm tra đủ boarding pass chiều đi và chiều về, khớp tên', 'Nhận ra file không phải boarding pass (email check-in, lịch trình)'],
     files: [
       { name: 'QĐ cử đi công tác 1207-SG.pdf', type: 'QĐ cử đi công tác nước ngoài', item: 1 },
       { name: 'Boarding pass HAN-SIN.pdf', type: 'Thẻ lên máy bay · chiều đi', item: 1 },
@@ -284,14 +286,12 @@ window.EOS_DATA = (() => {
           { id: 'k4-1', level: 'B', title: 'Quyết định cử đi công tác', status: 'ok', detail: 'QĐ 1207/QĐ-FCI do TGĐ ký: Singapore, 07–10/12/2026, 1 người.' },
           { id: 'k4-2', level: 'B', title: 'Thiếu thẻ lên máy bay chiều về', status: 'missing',
             detail: 'Đã có boarding pass chiều đi HAN–SIN. "checkin_SIN-HAN.png" là email check-in, không phải thẻ lên máy bay. Tải boarding pass SIN–HAN (ảnh chụp app hãng bay cũng được).', actions: ['upload', 'sample'] },
-          { id: 'k4-3', level: 'B', title: 'Định mức phụ cấp nước ngoài', status: 'ok', detail: 'Singapore: 60 USD/ngày theo QĐ 03-QD/NS/HDCV/FCI. 4 ngày × 60 USD × 25.400 = 6.096.000đ.' },
-          { id: 'k4-4', level: 'I', title: 'Tính phụ cấp từ 07/12 theo QĐ', status: 'info', detail: 'Bay đi 23:55 ngày 06/12. Theo lựa chọn của bạn, kế toán sẽ thấy ghi chú này.' },
           { id: 'k4-5', level: 'I', title: '"Lịch làm việc AWS Summit.pdf" không thuộc checklist', status: 'info', detail: 'Vẫn đính kèm để kế toán tham khảo, AI không kiểm tra file này.' },
         ],
       },
     ],
     general: [],
-    validated: ['Ngày bay chiều đi khớp QĐ', 'Không có tạm ứng công tác nào chưa hoàn cho chuyến này', 'Ngân sách PMO kỳ 12-2026 còn đủ'],
+    validated: ['Khoản chi khớp dòng 2 của Checklist FCI', 'Ngày bay chiều đi khớp QĐ'],
   };
 
   // ---------- Bộ 3: Chi phí chuyến công tác có hóa đơn ----------
@@ -301,15 +301,16 @@ window.EOS_DATA = (() => {
     name: 'Chi phí chuyến công tác có hóa đơn (KS, vé, taxi)',
     paymentType: 'Thanh toán', secs: 14,
     title: 'Chi phí công tác HCM 09–10/12/2026',
+    row: '3',
     prep: [
-      ['B', 'Hóa đơn (khách sạn, vé máy bay, taxi / Grab, vé tàu xe…)', ''],
-      ['B', 'Quyết định / Tờ trình cử đi công tác của từng người', ''],
-      ['ĐK', 'Thẻ lên máy bay', 'Khi có vé máy bay'],
-      ['ĐK', 'Bảng kê sử dụng vé máy bay', 'Khi 1 hóa đơn vé cho nhiều người'],
-      ['ĐK', 'Hợp đồng với nhà cung cấp', 'Khi mua qua hợp đồng khung'],
-      ['ĐK', 'Ủy quyền thanh toán', 'Khi người nhận tiền khác người mua trên hóa đơn'],
+      ['B', 'Hóa đơn (khách sạn, vé máy bay, taxi / Grab…)', 'Hóa đơn điện tử phải có đủ XML và PDF'],
+      ['B', 'QĐ / Tờ trình cử đi công tác', ''],
+      ['ĐK1', 'Ủy quyền thanh toán', 'Cần khi cá nhân tự thanh toán các khoản chi phí'],
+      ['ĐK2', 'Hợp đồng / Phụ lục', 'Khi mua qua hợp đồng với nhà cung cấp'],
+      ['ĐK2', 'Boarding pass / bằng chứng lộ trình', 'Khi đi máy bay'],
+      ['ĐK2', 'Bảng kê sử dụng vé máy bay', 'Khi 1 hóa đơn vé cho nhiều người'],
     ],
-    aiDoes: ['Chia mỗi hóa đơn thành 1 khoản, ghép tờ trình và boarding pass vào đúng khoản', 'Kiểm tra hóa đơn XML: chữ ký số, MST bên mua là FCI', 'Đối chiếu ngày hóa đơn, ngày bay, chuyến taxi với thời gian công tác', 'Tách ngân sách theo bộ phận của từng người'],
+    aiDoes: ['Nhận diện khoản chi: dòng 3 "Chi phí chuyến công tác có hóa đơn"', 'Kiểm tra mỗi hóa đơn điện tử có đủ XML + PDF, MST bên mua là FCI', 'Áp điều kiện ĐK1 từ thông tin trên đề nghị (người nhận tiền, hình thức trả)', 'Nhắc hồ sơ ĐK2 còn thiếu, cho ghi lý do'],
     files: [
       { name: 'TT công tác 88310.pdf', type: 'Tờ trình công tác · 2 người', item: 0 },
       { name: 'HĐ KS 0002211.pdf', type: 'Hóa đơn GTGT · khách sạn', item: 1 },
@@ -336,9 +337,8 @@ window.EOS_DATA = (() => {
           { who: 'Hoàng Minh Tuấn · 09–10/12', budget: BUDGET.LAB, period: '12-2026', amount: 1080000 },
         ],
         checks: [
-          { id: 'k5-1', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'XML có mã CQT, chữ ký số hợp lệ, MST bên mua là FCI.' },
+          { id: 'k5-1', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'Đủ XML + PDF, có mã CQT, chữ ký số hợp lệ, MST bên mua là FCI.' },
           { id: 'k5-2', level: 'B', title: 'Tờ trình công tác từng người', status: 'ok', detail: 'TT 88310 có cả 2 người, khớp tên khách trên hóa đơn.' },
-          { id: 'k5-3', level: 'I', title: 'Trong định mức lưu trú', status: 'info', detail: '1.080.000đ/phòng/đêm, dưới định mức 1.200.000đ của cấp Chuyên viên.' },
         ],
       },
       {
@@ -351,9 +351,9 @@ window.EOS_DATA = (() => {
         ],
         checks: [
           { id: 'k5-4', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'Hóa đơn điện tử hợp lệ, 1 hóa đơn cho 2 hành khách.' },
-          { id: 'k5-5', level: 'B', title: 'Thiếu bảng kê sử dụng vé máy bay', status: 'missing',
-            detail: 'Hóa đơn gộp 2 hành khách nên cần bảng kê sử dụng vé: tên, chặng, ngày bay, số tiền từng người. Dùng file mẫu để điền nhanh.', actions: ['upload', 'sample'] },
-          { id: 'k5-6', level: 'B', title: 'Thẻ lên máy bay', status: 'ok', detail: '4/4 thẻ, khớp tên và ngày bay 09/12, 10/12.' },
+          { id: 'k5-5', level: 'K2', title: 'Chưa có bảng kê sử dụng vé máy bay', status: 'warn',
+            detail: 'Hóa đơn gộp 2 hành khách nên thường cần bảng kê sử dụng vé (tên, chặng, ngày bay, số tiền từng người). Tải lên, hoặc xác nhận không có và ghi lý do.', actions: ['upload', 'sample', 'waive'] },
+          { id: 'k5-6', level: 'K2', title: 'Boarding pass', status: 'ok', detail: '4/4 thẻ, khớp tên và ngày bay 09/12, 10/12.' },
         ],
       },
       {
@@ -362,14 +362,17 @@ window.EOS_DATA = (() => {
         docs: ['HĐ Grab 12-2026.pdf'],
         alloc: [{ who: 'Ngọc DB · 5 chuyến', budget: BUDGET.PMO, period: '12-2026', amount: 650000 }],
         checks: [
-          { id: 'k5-7', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'MST bên mua là FCI, kèm bảng chi tiết 5 chuyến.' },
-          { id: 'k5-8', level: 'W', title: '1 chuyến ngày 11/12 ngoài thời gian công tác', status: 'warn',
-            detail: 'Chuyến 11/12 lúc 08:10 · 145.000đ. Tờ trình 88310: 09–10/12. Giải trình hoặc bỏ chuyến này khỏi số tiền.', actions: ['explain'] },
+          { id: 'k5-7', level: 'B', title: 'Hóa đơn điện tử thiếu file XML', status: 'missing',
+            detail: 'Mới có "HĐ Grab 12-2026.pdf". Hóa đơn điện tử phải có đủ XML và PDF. Tải file XML từ email Grab gửi.', actions: ['upload'] },
         ],
       },
     ],
-    general: [],
-    validated: ['Cùng 1 công vụ: công tác HCM 09–10/12/2026', 'Người nhận tiền là người trả hộ, có tên trên tờ trình: không cần ủy quyền', 'Tổng phân bổ = tổng hóa đơn theo từng khoản', 'Ngân sách PMO, AI Lab kỳ 12-2026 còn đủ'],
+    general: [
+      { id: 'k5-g1', level: 'K1', title: 'Thiếu ủy quyền thanh toán', status: 'missing',
+        detail: 'Checklist FCI: Ủy quyền thanh toán (ĐK1) cần khi cá nhân tự thanh toán chi phí. Đề nghị này trả tiền cho cá nhân (Ngọc DB) nên điều kiện đã xảy ra.', actions: ['upload', 'sample'] },
+      { id: 'k5-g2', level: 'I', title: 'Hợp đồng (ĐK2): không cần', status: 'info', detail: 'Các hóa đơn mua lẻ, không qua hợp đồng với nhà cung cấp.' },
+    ],
+    validated: ['Khoản chi khớp dòng 3 của Checklist FCI', 'Cùng 1 công vụ: công tác HCM 09–10/12/2026', 'Tổng phân bổ = tổng hóa đơn theo từng khoản'],
   };
 
   // ---------- Bộ 4: Tiếp khách ----------
@@ -379,13 +382,14 @@ window.EOS_DATA = (() => {
     name: 'Tiếp khách (trong nước và nước ngoài)',
     paymentType: 'Thanh toán', secs: 8,
     title: 'Tiếp khách Ngân hàng Mẫu 28/11/2026',
+    row: '5',
     prep: [
-      ['B', 'Hóa đơn nhà hàng', ''],
-      ['ĐK', 'Phiếu tính tiền / Bảng kê món kèm hóa đơn', 'Khi hóa đơn ghi "theo bảng kê đính kèm"'],
-      ['B', 'Chứng từ chuyển khoản / bill quẹt thẻ', 'Khi bạn tự trả cho nhà hàng'],
-      ['B', 'Cập nhật file theo dõi hạn mức của TTKD', 'AI tự ghi, bạn không cần làm'],
+      ['B', 'Hóa đơn nhà hàng', 'Hóa đơn điện tử phải có đủ XML và PDF'],
+      ['B', 'Chứng từ chuyển khoản / bill quẹt thẻ', ''],
+      ['B', 'Cập nhật thông tin vào file theo dõi hạn mức của TTKD', 'Cần làm ngay khi phát sinh chi phí'],
+      ['ĐK2', 'Phiếu tính tiền / Bảng kê kèm hóa đơn', 'Khi hóa đơn ghi "theo bảng kê đính kèm"'],
     ],
-    aiDoes: ['Kiểm tra hóa đơn XML, MST bên mua là FCI', 'Đối chiếu bill quẹt thẻ / chuyển khoản với số tiền hóa đơn', 'Tra file theo dõi hạn mức tiếp khách của TTKD', 'Ghi nháp dòng chi vào file theo dõi hạn mức'],
+    aiDoes: ['Nhận diện khoản chi: dòng 5 "Tiếp khách"', 'Kiểm tra hóa đơn XML + PDF, MST bên mua là FCI', 'Kiểm tra có bill quẹt thẻ / chứng từ chuyển khoản khớp số tiền', 'Tra file theo dõi hạn mức TTKD xem đã ghi khoản chi này chưa (chỉ kiểm có ghi, không kiểm hạn mức)'],
     files: [
       { name: 'HĐ nhà hàng 0003478.pdf', type: 'Hóa đơn GTGT · ăn uống', item: 1 },
       { name: 'HĐ nhà hàng 0003478.xml', type: 'Hóa đơn XML', item: 1 },
@@ -407,17 +411,16 @@ window.EOS_DATA = (() => {
         alloc: [{ who: 'Tiếp khách Ngân hàng Mẫu · 6 khách', budget: BUDGET.TK, period: '11-2026', amount: 10763700 }],
         checks: [
           { id: 'k6-1', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'XML hợp lệ, MST bên mua là FCI, ngày 28/11/2026.' },
-          { id: 'k6-2', level: 'B', title: 'Thiếu bảng kê món kèm hóa đơn', status: 'missing',
-            detail: 'Hóa đơn ghi "Dịch vụ ăn uống theo bảng kê đính kèm" nên phải có bảng kê. Xin nhà hàng hoặc chụp phiếu tính tiền.', actions: ['upload', 'sample'] },
-          { id: 'k6-3', level: 'B', title: 'Bill quẹt thẻ', status: 'ok', detail: 'Bạn tự trả cho nhà hàng: thẻ **** 4421 ngày 28/11, 10.763.700đ khớp hóa đơn.' },
-          { id: 'k6-4', level: 'W', title: 'Vượt hạn mức tiếp khách của TTKD', status: 'warn',
-            detail: 'File theo dõi hạn mức: TTKD AI còn 6.500.000đ trong tháng 11. Khoản này 10.763.700đ, vượt 4.263.700đ. Giải trình hoặc tải phê duyệt vượt hạn mức.', actions: ['explain', 'upload'] },
-          { id: 'k6-5', level: 'B', title: 'Ghi vào file theo dõi hạn mức TTKD', status: 'ok', detail: 'AI đã ghi nháp 1 dòng (Ngân hàng Mẫu, 28/11, 10.763.700đ), chốt khi kế toán duyệt.' },
+          { id: 'k6-2', level: 'K2', title: 'Chưa có bảng kê món kèm hóa đơn', status: 'warn',
+            detail: 'Hóa đơn ghi "Dịch vụ ăn uống theo bảng kê đính kèm". Tải phiếu tính tiền, hoặc xác nhận không có và ghi lý do.', actions: ['upload', 'waive'] },
+          { id: 'k6-3', level: 'B', title: 'Bill quẹt thẻ', status: 'ok', detail: 'Thẻ **** 4421 ngày 28/11, 10.763.700đ khớp hóa đơn.' },
+          { id: 'k6-4', level: 'B', title: 'Chưa cập nhật file theo dõi hạn mức TTKD', status: 'missing',
+            detail: 'Chưa thấy dòng chi 28/11 · 10.763.700đ trong file theo dõi hạn mức của TTKD AI. Cập nhật file rồi bấm "Đã cập nhật".', actions: ['done'] },
         ],
       },
     ],
     general: [],
-    validated: ['Người nhận tiền là chủ thẻ đã thanh toán', 'Hóa đơn chưa dùng ở đề nghị nào khác', 'Ngân sách tiếp khách AI Business Center kỳ 11-2026 còn đủ'],
+    validated: ['Khoản chi khớp dòng 5 của Checklist FCI', 'Hóa đơn chưa dùng ở đề nghị nào khác'],
   };
 
   const SCENARIOS = { s3, s4, s5, s6, s1, s2 };
@@ -448,35 +451,8 @@ window.EOS_DATA = (() => {
     '2229871': { title: 'Thanh toán trước HĐ vệ sinh VP HN 2026 (T01/2026)', pages: 86, query: 'Điều 3 (giá), Điều 6 (thanh toán), PL07 (phạm vi)', read: '4/86 trang' },
   };
 
-  // [Nhóm, Bộ hồ sơ, Hồ sơ, Gắn với, Mức B/W, Điều kiện, Phase]. Phase 1 lấy từ phiếu khảo sát FCI (cột B / ĐK).
-  const CHECKLIST = [
-    ['Công tác', 'Phụ cấp công tác phí trong nước', 'Quyết định / Tờ trình cử đi công tác', 'Đề nghị', 'B', '—', 1],
-    ['Công tác', 'Phụ cấp công tác phí trong nước', 'Giấy đi đường hoặc bằng chứng lộ trình', 'Đề nghị', 'W', 'Một trong: giấy đi đường; hoặc QĐ cử đi kèm bằng chứng lộ trình', 1],
-    ['Công tác', 'Phụ cấp công tác phí nước ngoài', 'Quyết định / Tờ trình cử đi công tác', 'Đề nghị', 'B', '—', 1],
-    ['Công tác', 'Phụ cấp công tác phí nước ngoài', 'Thẻ lên máy bay (boarding pass)', 'Đề nghị', 'B', 'Cả chiều đi và chiều về', 1],
-    ['Công tác', 'Chi phí chuyến công tác có hóa đơn', 'Hóa đơn', 'Hóa đơn', 'B', '—', 1],
-    ['Công tác', 'Chi phí chuyến công tác có hóa đơn', 'Quyết định / Tờ trình cử đi công tác', 'Hóa đơn', 'B', 'Của từng người trên hóa đơn', 1],
-    ['Công tác', 'Chi phí chuyến công tác có hóa đơn', 'Thẻ lên máy bay', 'Hóa đơn', 'W', 'Khi có vé máy bay', 1],
-    ['Công tác', 'Chi phí chuyến công tác có hóa đơn', 'Bảng kê sử dụng vé máy bay', 'Hóa đơn', 'W', 'Khi 1 hóa đơn vé cho nhiều người', 1],
-    ['Công tác', 'Chi phí chuyến công tác có hóa đơn', 'Hợp đồng / Phụ lục', 'Hóa đơn', 'W', 'Khi mua qua hợp đồng khung', 1],
-    ['Công tác', 'Chi phí chuyến công tác có hóa đơn', 'Ủy quyền thanh toán', 'Đề nghị', 'W', 'Khi người nhận tiền khác người mua', 1],
-    ['Tiếp khách', 'Tiếp khách (trong nước và nước ngoài)', 'Hóa đơn', 'Hóa đơn', 'B', '—', 1],
-    ['Tiếp khách', 'Tiếp khách (trong nước và nước ngoài)', 'Phiếu tính tiền / Bảng kê kèm hóa đơn', 'Hóa đơn', 'W', 'Khi hóa đơn ghi theo bảng kê đính kèm', 1],
-    ['Tiếp khách', 'Tiếp khách (trong nước và nước ngoài)', 'Chứng từ chuyển khoản / bill quẹt thẻ', 'Hóa đơn', 'B', 'Khi CBNV tự trả cho nhà hàng', 1],
-    ['Tiếp khách', 'Tiếp khách (trong nước và nước ngoài)', 'Cập nhật file theo dõi hạn mức của TTKD', 'Đề nghị', 'B', 'AI tự ghi nháp, chốt khi kế toán duyệt', 1],
-    ['Tạm ứng', 'Tạm ứng công tác', 'Tờ trình công tác đã duyệt', 'Đề nghị', 'B', '—', 2],
-    ['Tạm ứng', 'Tạm ứng công tác', 'Dự toán chi phí', 'Đề nghị', 'B', 'Theo định mức cấp nhân sự', 2],
-    ['Tạm ứng', 'Tạm ứng công tác', 'Không còn tạm ứng quá hạn', 'Đề nghị', 'W', 'Tra cứu tạm ứng chưa hoàn của người đề nghị', 2],
-    ['Trả trước', 'Thanh toán trước theo hợp đồng', 'Hợp đồng có điều khoản trả trước', 'Đề nghị', 'B', 'Cho phép dẫn chiếu ticket trước', 3],
-    ['Trả trước', 'Thanh toán trước theo hợp đồng', 'Theo dõi khấu trừ khi thanh toán', 'Đề nghị', 'B', 'Đã ứng 2 tỷ, HĐ 3 tỷ → chỉ chi 1 tỷ', 3],
-    ['Dịch vụ', 'Dịch vụ định kỳ theo hợp đồng', 'Hóa đơn', 'Hóa đơn', 'B', '—', 3],
-    ['Dịch vụ', 'Dịch vụ định kỳ theo hợp đồng', 'Biên bản nghiệm thu tháng', 'Hóa đơn', 'B', '—', 3],
-    ['Dịch vụ', 'Dịch vụ định kỳ theo hợp đồng', 'Đề nghị thanh toán của NCC', 'Hóa đơn', 'B', '—', 3],
-    ['Dịch vụ', 'Dịch vụ định kỳ theo hợp đồng', 'Hợp đồng, phụ lục còn hiệu lực', 'Hóa đơn', 'B', 'Cho phép dẫn chiếu ticket trước', 3],
-    ['Dịch vụ', 'Dịch vụ định kỳ theo hợp đồng', 'Số tiền khớp đơn giá phụ lục', 'Hóa đơn', 'W', 'Lệch thì người đề nghị giải trình', 3],
-  ];
 
-  return { USER, ACC, APPROVAL_UNITS, AI_PAYMENT_TYPES, SCENARIOS, MY_TICKETS, ACC_TICKETS, VISIBLE_TICKETS, CHECKLIST, BUDGET };
+  return { USER, ACC, APPROVAL_UNITS, AI_PAYMENT_TYPES, SCENARIOS, MY_TICKETS, ACC_TICKETS, VISIBLE_TICKETS, BUDGET };
 })();
 
 window.fmt = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('vi-VN'));

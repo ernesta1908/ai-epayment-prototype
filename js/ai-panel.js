@@ -1,5 +1,7 @@
 // Tab "Trợ lý AI" bên phải ePayment.
-// Nguyên tắc: không chat tự do, chỉ hồ sơ + nút hành động. Mỗi khoản = 1 hóa đơn (kèm chứng từ) hoặc 1 hợp đồng.
+// Giai đoạn này AI CHỈ VALIDATE hồ sơ, không lập hồ sơ / không điền form.
+// Người dùng tự nhập form và đính kèm chứng từ trên ePayment. Bấm Gửi → AI kiểm tra → đạt mới tạo ticket.
+// Nguyên tắc: không chat tự do, chỉ kết quả kiểm tra + nút hành động. Mỗi khoản = 1 hóa đơn (kèm chứng từ) hoặc 1 hợp đồng.
 //
 // ePayment chỉ cần cung cấp cho tab AI 4 thứ (xem README):
 //   1) ngữ cảnh: người dùng, đơn vị phê duyệt, loại thanh toán, mã ticket
@@ -15,7 +17,7 @@
     collapsed: false,
     scenarioId: 's3',
     view: 'check', // check | history
-    stage: 'idle', // idle | picking | processing | ready | filled
+    stage: 'idle', // idle (form trống) | draft (đã nhập, chưa kiểm tra) | validating | filled (đã có kết quả kiểm tra)
     progress: 0,
     qi: 0,
     files: [],
@@ -37,7 +39,7 @@
   };
 
   const sc = () => D.SCENARIOS[S.scenarioId];
-  const PROGRESS = ['Đọc chứng từ', 'Chia khoản theo hóa đơn / hợp đồng', 'Ghép chứng từ vào từng khoản', 'Tách phân bổ ngân sách', 'Kiểm tra theo checklist đơn vị'];
+  const PROGRESS = ['Đọc chứng từ đính kèm', 'Nhận diện bộ hồ sơ', 'Đối chiếu chứng từ với form', 'Kiểm tra theo checklist đơn vị'];
 
   // ================= Trạng thái =================
   const checksOf = (items, general) => [...items.flatMap((it) => it.checks.map((c) => ({ c, it }))), ...general.map((c) => ({ c, it: null }))];
@@ -46,7 +48,7 @@
   function itemStatus(it) {
     if (S.busy.has(it.no)) return 'busy';
     if (it.stale) return 'stale';
-    if (it.checks.some((c) => c.level === 'B' && c.status === 'missing')) return 'bad';
+    if (it.checks.some((c) => (c.level === 'B' || c.level === 'K1') && c.status === 'missing')) return 'bad';
     if (it.checks.some((c) => c.status === 'warn') || it.alloc.some((a) => !a.budget)) return 'warn';
     return 'ok';
   }
@@ -57,32 +59,59 @@
     if (S.busy.size) return { blocked: true, reason: 'AI đang kiểm tra lại…' };
     const stale = S.items.filter((i) => i.stale);
     if (stale.length) return { blocked: true, reason: `Khoản ${stale.map((i) => i.no).join(', ')} vừa đổi, cần kiểm tra lại` };
-    const hard = checksOf(S.items, S.general).filter(({ c }) => c.level === 'B' && c.status === 'missing');
-    if (hard.length) return { blocked: true, reason: `Thiếu ${hard.length} hồ sơ bắt buộc` };
+    const hard = checksOf(S.items, S.general).filter(({ c }) => (c.level === 'B' || c.level === 'K1') && c.status === 'missing');
     const warns = checksOf(S.items, S.general).filter(({ c }) => c.status === 'warn').length + missingBudget(S.items);
-    return { blocked: false, reason: warns ? `Còn ${warns} cảnh báo chưa giải trình, kế toán sẽ xem` : 'Đủ hồ sơ, các cảnh báo đã giải trình' };
+    if (hard.length || warns) return { blocked: true, reason: [hard.length && `thiếu ${hard.length} hồ sơ bắt buộc`, warns && `${warns} mục cần bổ sung hoặc ghi lý do`].filter(Boolean).join(', ') };
+    return { blocked: false, reason: 'Hồ sơ đạt. Bấm Gửi để tạo ticket.' };
   }
-  const syncGate = () => EP.setGate(gate());
+  const syncGate = () => EP.setGate({ ...gate(), busy: S.stage === 'validating' || S.busy.size > 0 });
   const log = (text, who = D.USER.name, version) => S.history.unshift({ time: now(), who, text, version });
 
-  // ================= Luồng tạo đề nghị =================
-  function run() {
-    const qs = sc().questions;
-    // Hỏi người dùng ở giữa tiến trình khi AI chưa chắc (bước 3–4)
-    if (S.qi < qs.length && S.progress === 3) { render(); return; }
-    if (S.progress >= PROGRESS.length) { S.stage = 'ready'; render(); return; }
-    render();
-    setTimeout(() => { S.progress++; run(); }, 600);
-  }
-  function answer() { S.qi++; if (S.qi >= sc().questions.length) S.progress++; run(); }
-
-  function fill() {
+  // ================= Luồng validate khi bấm Gửi =================
+  // Demo: điền form + đính kèm chứng từ như người dùng tự làm trên ePayment (AI không tham gia bước này).
+  function demoFill() {
     const s = sc();
-    S.items = clone(s.items); S.general = clone(s.general);
-    S.stage = 'filled'; S.open = 0; S.view = 'check';
-    S.history = []; log(`Lập nháp ${S.items.length} khoản từ ${S.files.length} file`, 'Trợ lý AI');
-    EP.fillDraft({ header: s.header, items: S.items.map((it) => ({ no: it.no, kind: it.kind, invoice: it.invoice, alloc: it.alloc, docs: it.docs })), advance: s.advance });
+    S.files = clone(s.files); S.items = []; S.general = []; S.stage = 'draft'; S.history = [];
+    EP.fillDraft({ header: s.header, items: clone(s.items).map((it) => ({ no: it.no, kind: it.kind, invoice: it.afterPick ? { ...it.invoice, type: '' } : it.invoice, alloc: it.alloc, docs: it.docs })), advance: s.advance },
+      `Demo: đã nhập form và đính kèm ${s.files.length} chứng từ như người dùng tự làm. Bấm Gửi để AI kiểm tra.`);
     syncGate(); render();
+  }
+
+  // ePayment gọi khi người dùng bấm Gửi. Đạt → EP.submit() tạo ticket; chưa đạt → giữ lại, chỉ ra thiếu gì.
+  function beforeSubmit() {
+    if (S.stage === 'filled') {
+      const changed = S.items.filter((i) => i.stale);
+      S.busy.add(0); syncGate(); render();
+      setTimeout(() => {
+        S.busy.delete(0);
+        changed.forEach((it) => { recheckItem(it); });
+        log(`Bấm Gửi lại · AI kiểm tra lại ${changed.length ? 'khoản ' + changed.map((i) => i.no).join(', ') : 'phần đã bổ sung'}`, 'Trợ lý AI');
+        decide();
+      }, 900);
+      return;
+    }
+    if (S.stage === 'idle') S.files = clone(sc().files);
+    S.stage = 'validating'; S.progress = 0; syncGate(); run();
+  }
+  function run() {
+    render();
+    if (S.progress >= PROGRESS.length) {
+      const s = sc();
+      S.items = clone(s.items); S.general = clone(s.general);
+      S.stage = 'filled'; S.open = 0; S.view = 'check';
+      log(`Bấm Gửi · AI kiểm tra ${S.items.length} khoản, ${S.files.length} file trong ${s.secs || 5} giây`, 'Trợ lý AI');
+      decide(); return;
+    }
+    setTimeout(() => { S.progress++; run(); }, 550);
+  }
+  function decide() {
+    const g = gate();
+    syncGate();
+    if (!g.blocked) { log('Hồ sơ đạt · cho phép tạo ticket', 'Trợ lý AI'); EP.submit(); return; }
+    const first = S.items.findIndex((it) => ['bad', 'warn', 'stale'].includes(itemStatus(it)));
+    S.open = first >= 0 ? first : -1;
+    EP.toast(`Chưa tạo ticket: ${g.reason}. Xem tab Trợ lý AI.`);
+    render();
   }
 
   // ================= Hành động trên mục kiểm tra =================
@@ -114,6 +143,17 @@
       log(`Giải trình: ${c.title.slice(0, 40)}…`);
       syncGate();
     },
+    waive(id, text) {
+      const { c } = find(id);
+      if (!text.trim()) return;
+      c.explanation = text.trim(); c.status = 'waived'; delete S.edit[id];
+      log(`Xác nhận không có: ${c.title.slice(0, 40)}…`);
+      syncGate();
+    },
+    done(id) {
+      const { c, it } = find(id);
+      recheck(it, () => { c.status = 'ok'; c.title = c.title.replace(/^Chưa cập nhật/, 'Đã cập nhật'); c.detail = 'AI đã thấy dòng chi này trong file theo dõi hạn mức.'; log('Cập nhật file theo dõi hạn mức TTKD'); });
+    },
     ticket(id, tid) {
       const { c, it } = find(id);
       const t = D.VISIBLE_TICKETS[tid.trim()];
@@ -143,24 +183,30 @@
       syncGate();
     },
     recheckChanged() {
-      S.items.filter((i) => i.stale).forEach((it) => recheck(it, () => {
-        const allocSum = it.alloc.reduce((s, a) => s + a.amount, 0);
-        it.checks = it.checks.filter((c) => !c.id.startsWith('chg-'));
-        if (it.stale.field === 'amount' && it.invoice.total !== allocSum) {
-          it.checks.unshift({ id: 'chg-' + it.no, level: 'W', status: 'warn', title: `Số tiền ${fmt(it.invoice.total)} khác hóa đơn ${fmt(allocSum)}`, detail: 'Sửa lại trên form hoặc giải trình.', actions: ['explain'] });
-        }
-        if (it.stale.field === 'vendor') {
-          it.checks.unshift({ id: 'chg-' + it.no, level: 'W', status: 'warn', title: 'Tên NCC trên form khác hóa đơn', detail: 'Kiểm tra lại tài khoản nhận tiền.', actions: ['explain'] });
-        }
-        delete it.stale;
-        log(`Kiểm tra lại khoản ${it.no} (chỉ khoản đã đổi)`, 'Trợ lý AI');
-      }));
+      S.items.filter((i) => i.stale).forEach((it) => recheck(it, () => recheckItem(it)));
     },
   };
+
+  function recheckItem(it) {
+    const allocSum = it.alloc.reduce((a, x) => a + x.amount, 0);
+    it.checks = it.checks.filter((c) => !c.id.startsWith('chg-'));
+    if (it.stale && it.stale.field === 'amount' && it.invoice.total !== allocSum) {
+      it.checks.unshift({ id: 'chg-' + it.no, level: 'W', status: 'warn', title: `Số tiền ${fmt(it.invoice.total)} khác hóa đơn ${fmt(allocSum)}`, detail: 'Sửa lại trên form hoặc giải trình.', actions: ['explain'] });
+    }
+    if (it.stale && it.stale.field === 'vendor') {
+      it.checks.unshift({ id: 'chg-' + it.no, level: 'W', status: 'warn', title: 'Tên NCC trên form khác hóa đơn', detail: 'Kiểm tra lại tài khoản nhận tiền.', actions: ['explain'] });
+    }
+    delete it.stale;
+    log(`Kiểm tra lại khoản ${it.no} (chỉ khoản đã đổi)`, 'Trợ lý AI');
+  }
 
   // ================= Sự kiện từ ePayment =================
   function onCtx(ctx) {
     S.ctx = ctx;
+    // Mở form mới (trống) → về trạng thái chờ
+    if (ctx.role === 'user' && ctx.page === 'form' && !ctx.formFilled && S.stage !== 'idle') {
+      Object.assign(S, { stage: 'idle', items: [], general: [], files: [], history: [], open: 0, edit: {}, showOk: {} });
+    }
     if (ctx.role === 'user' && ctx.page === 'form' && S.stage === 'filled') syncGate();
     render();
   }
@@ -186,8 +232,9 @@
 
   // ================= Render: thành phần dùng chung =================
   const tag = (kind, text) => `<span class="tag ${kind}">${text}</span>`;
-  const LEVEL = { B: tag('bad', 'Bắt buộc'), W: tag('warn', 'Cảnh báo'), I: '' };
-  const ICON = { ok: '✓', missing: '!', warn: '!', resolved: '✓', info: 'i' };
+  // B: thiếu thì không gửi được. ĐK1: điều kiện biết từ đề nghị, xảy ra thì như B. ĐK2: AI nhắc, người lập xác nhận không có + lý do thì vẫn gửi; kế toán xem, được cho nợ.
+  const LEVEL = { B: tag('bad', 'Bắt buộc'), K1: tag('bad', 'ĐK1'), K2: tag('warn', 'ĐK2 · nhắc'), W: tag('warn', 'Cảnh báo'), I: '' };
+  const ICON = { ok: '✓', missing: '!', warn: '!', resolved: '✓', waived: '✓', info: 'i' };
 
   function head(sub) {
     return `<header class="ai-head"><div><b>✦ Trợ lý AI</b><small>${sub}</small></div><button class="icon" data-a="collapse" title="Thu gọn">⟩</button></header>`;
@@ -203,9 +250,9 @@
     let html = `<div class="chk s-${c.status}">
       <span class="ico">${ICON[c.status]}</span>
       <div class="chk-body">
-        <div class="chk-title">${esc(c.title)} ${LEVEL[c.level]} ${c.status === 'resolved' ? tag('info', 'Đã giải trình') : ''} ${dec ? (dec === 'ok' ? tag('ok', 'Kế toán chấp nhận') : tag('bad', 'Yêu cầu bổ sung')) : ''}</div>
+        <div class="chk-title">${esc(c.title)} ${LEVEL[c.level]} ${c.status === 'resolved' ? tag('info', 'Đã giải trình') : ''} ${c.status === 'waived' ? tag('info', 'Xác nhận không có') : ''} ${dec ? (dec === 'ok' ? tag('ok', c.status === 'waived' ? 'Kế toán cho nợ' : 'Kế toán chấp nhận') : tag('bad', 'Yêu cầu bổ sung')) : ''}</div>
         ${c.detail ? `<div class="chk-detail">${esc(c.detail)}</div>` : ''}
-        ${c.explanation ? `<div class="quote"><small>${mode === 'acc' ? 'Người đề nghị giải trình' : 'Giải trình của bạn'}</small>${esc(c.explanation)}</div>` : ''}
+        ${c.explanation ? `<div class="quote"><small>${c.status === 'waived' ? (mode === 'acc' ? 'Người đề nghị xác nhận không có hồ sơ, lý do' : 'Lý do không có hồ sơ') : mode === 'acc' ? 'Người đề nghị giải trình' : 'Giải trình của bạn'}</small>${esc(c.explanation)}</div>` : ''}
         ${c.error ? `<div class="error">${esc(c.error)}</div>` : ''}`;
     if (mode === 'user' && acts.length && !S.edit[c.id]) {
       html += `<div class="row-acts">
@@ -214,18 +261,25 @@
         ${acts.includes('sample') ? `<button class="btn sm" data-a="sample" data-id="${c.id}">Dùng file mẫu</button>` : ''}
         ${acts.includes('otherTicket') ? `<button class="btn sm" data-a="edit" data-v="ticket" data-id="${c.id}">Có ở ticket khác</button>` : ''}
         ${acts.includes('explain') ? `<button class="btn sm" data-a="edit" data-v="explain" data-id="${c.id}">Giải trình</button>` : ''}
+        ${acts.includes('waive') ? `<button class="btn sm" data-a="edit" data-v="waive" data-id="${c.id}">Không có hồ sơ này</button>` : ''}
+        ${acts.includes('done') ? `<button class="btn sm pri" data-a="done" data-id="${c.id}">Đã cập nhật</button>` : ''}
       </div>`;
     }
     if (S.edit[c.id] === 'explain') {
       html += `<div class="inline-form"><textarea id="f-${c.id}" rows="3" placeholder="Lý do / thông tin cho kế toán…"></textarea>
         <div class="row-acts"><button class="btn sm pri" data-a="saveExplain" data-id="${c.id}">Lưu giải trình</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div></div>`;
     }
+    if (S.edit[c.id] === 'waive') {
+      html += `<div class="inline-form"><textarea id="f-${c.id}" rows="2" placeholder="Vì sao không có? VD: sale đi gặp khách hàng, không cần giấy đi đường"></textarea>
+        <div class="row-acts"><button class="btn sm pri" data-a="saveWaive" data-id="${c.id}">Xác nhận không có</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div>
+        <small class="muted">Vẫn gửi được. Kế toán sẽ xem lý do và quyết định cho nợ hay yêu cầu bổ sung.</small></div>`;
+    }
     if (S.edit[c.id] === 'ticket') {
       html += `<div class="inline-form"><div class="row-acts"><input id="f-${c.id}" placeholder="Mã ticket, vd 2229871"><button class="btn sm pri" data-a="saveTicket" data-id="${c.id}">Kiểm tra</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div>
         <small class="muted">AI chỉ mở được ticket bạn có quyền xem.</small></div>`;
     }
-    if (mode === 'acc' && (c.status === 'warn' || c.status === 'resolved' || c.status === 'missing') && !dec) {
-      html += `<div class="row-acts"><button class="btn sm" data-a="accDec" data-v="ok" data-id="${c.id}">Chấp nhận</button><button class="btn sm" data-a="accDec" data-v="req" data-id="${c.id}">Yêu cầu bổ sung</button></div>`;
+    if (mode === 'acc' && ['warn', 'resolved', 'missing', 'waived'].includes(c.status) && !dec) {
+      html += `<div class="row-acts"><button class="btn sm" data-a="accDec" data-v="ok" data-id="${c.id}">${c.status === 'waived' ? 'Cho nợ hồ sơ' : 'Chấp nhận'}</button><button class="btn sm" data-a="accDec" data-v="req" data-id="${c.id}">Yêu cầu bổ sung</button></div>`;
     }
     return html + '</div></div>';
   }
@@ -290,9 +344,9 @@
   // ================= Render: người đề nghị =================
   function userHome() {
     return `<div class="ai-body">
-      <div class="hero"><b>Tạo đề nghị từ chứng từ</b><p>Chọn bộ hồ sơ, tải chứng từ lên. AI chia theo từng khoản, điền nháp vào form và báo thiếu gì.</p>
+      <div class="hero"><b>Kiểm tra hồ sơ trước khi gửi</b><p>Bạn lập đề nghị trên ePayment như bình thường. Khi bấm Gửi, AI kiểm tra chứng từ theo checklist; hồ sơ đạt mới tạo ticket.</p>
         <div class="sets">Đang hỗ trợ: ${Object.values(D.SCENARIOS).filter((x) => x.phase === 1).map((x) => tag('info', esc(x.label))).join(' ')}</div>
-        <button class="btn pri block" data-a="newForm">Bắt đầu</button></div>
+        <button class="btn pri block" data-a="newForm">Tạo đề nghị</button></div>
       ${S.todo.length ? `<h4>Cần bạn xử lý</h4>${S.todo.map((t) => `<div class="todo"><div><b>${t.id} · ${esc(t.title)}</b><small>${esc(t.text)}</small></div><button class="btn sm">${t.btn}</button></div>`).join('')}` : ''}
     </div>`;
   }
@@ -312,34 +366,30 @@
     }
     const unitLine = `<div class="unit">Quy định: <b>${unit.checklist}</b> · ${unit.id}</div>`;
 
-    if (S.stage === 'idle' || S.stage === 'picking') {
+    if (S.stage === 'idle') {
       return `<div class="ai-body">${unitLine}
         ${setPicker()}
         ${prepCard(sc())}
-        <button class="drop" data-a="pick"><b>Kéo thả hoặc chọn chứng từ</b><small>PDF, XML, ảnh, bản scan · nhiều file một lần</small></button>
-        <p class="hint">Chưa đủ hồ sơ vẫn tải lên được. AI sẽ chỉ ra còn thiếu gì.</p>
-        ${S.stage === 'picking' ? picker() : ''}</div>`;
+        <p class="hint">Nhập form và đính kèm chứng từ trên ePayment như bình thường. Khi bạn bấm <b>Gửi</b>, AI kiểm tra hồ sơ; đạt mới tạo ticket.</p>
+        <button class="drop demo" data-a="demoFill"><b>Demo · nhập form như người dùng</b><small>Điền sẵn form và đính kèm ${sc().files.length} chứng từ mẫu của bộ này</small></button></div>`;
     }
-    if (S.stage === 'processing') {
-      const q = sc().questions[S.qi];
-      const asking = q && S.progress === 3;
+    if (S.stage === 'draft') {
+      return `<div class="ai-body">${unitLine}
+        <div class="hero"><b>Chờ bạn bấm Gửi</b><p>AI sẽ kiểm tra ${S.files.length} chứng từ đính kèm theo checklist <b>${esc(sc().name || sc().label)}</b> ngay khi bạn bấm Gửi trên form.</p></div>
+        <div class="files"><b>Chứng từ đã đính kèm</b>${S.files.map((f) => `<div>📎 ${esc(f.name)}</div>`).join('')}</div>
+        ${prepCard(sc(), true)}</div>`;
+    }
+    if (S.stage === 'validating') {
       const pct = Math.round((S.progress / PROGRESS.length) * 100);
       return `<div class="ai-body">${unitLine}
-        <div class="progress"><div class="bar"><i style="width:${pct}%"></i></div><small>${PROGRESS[Math.min(S.progress, PROGRESS.length - 1)]}… · ${S.files.length} file</small></div>
-        ${asking ? `<div class="question"><small>AI cần bạn xác nhận · ${S.qi + 1}/${sc().questions.length}</small><p>${esc(q.q)}</p>
-          ${q.options.map(([a, b]) => `<button class="choice" data-a="answer"><b>${a}</b><small>${b}</small></button>`).join('')}</div>` : ''}
+        <div class="hero"><b>Đang kiểm tra trước khi gửi</b><p>Ticket chỉ được tạo khi hồ sơ đạt.</p>
+        <div class="progress"><div class="bar"><i style="width:${pct}%"></i></div><small>${PROGRESS[Math.min(S.progress, PROGRESS.length - 1)]}… · ${S.files.length} file</small></div></div>
       </div>`;
-    }
-    if (S.stage === 'ready') {
-      const s = sc();
-      return `<div class="ai-body">${unitLine}
-        <div class="hero ok"><b>Đã chuẩn bị xong</b><p>${s.items.length} khoản · ${fmt(s.items.reduce((a, i) => a + i.invoice.total, 0))}đ · ${S.files.length} file${s.secs ? ` · xử lý trong ${s.secs} giây` : ''}</p>
-          <button class="btn pri block" data-a="fill">Điền vào form</button><small>Bạn xem lại trên form rồi tự bấm Gửi.</small></div></div>`;
     }
     // Đã điền: kết quả kiểm tra theo từng khoản
     const g = gate();
     const body = S.view === 'history' ? historyView(S.history) : `
-      <div class="status ${g.blocked ? 'bad' : 'ok'}"><b>${g.blocked ? 'Chưa gửi được' : 'Gửi được'}</b><span>${esc(g.reason)}</span></div>
+      <div class="status ${g.blocked ? 'bad' : 'ok'}"><b>${g.blocked ? 'Chưa tạo ticket' : 'Hồ sơ đạt'}</b><span>${esc(g.blocked ? 'Còn ' + g.reason + '. Xử lý xong, bấm Gửi lại trên form.' : g.reason)}</span></div>
       ${S.items.map((it, i) => itemCard(it, i, S.items.length, 'user', S.open)).join('')}
       ${generalCard(S.general, sc().validated, 'user', S.open)}`;
     return tabs([['check', 'Kiểm tra'], ['history', `Lịch sử${S.version ? ' · v' + S.version : ''}`]], S.view) + `<div class="ai-body">${body}</div>`;
@@ -354,22 +404,16 @@
         ${sc().phase ? '' : `<option value="${S.scenarioId}" selected>${esc(sc().label)} (mẫu nâng cao)</option>`}
         <optgroup label="Các phase sau">${LATER.map(([n, ph]) => `<option disabled>${n} · Phase ${ph}</option>`).join('')}</optgroup></select></label>`;
   }
-  function prepCard(s) {
+  function prepCard(s, compact) {
     if (!s.prep) return '';
-    const lv = (l) => (l === 'B' ? tag('bad', 'Bắt buộc') : tag('warn', 'Khi có điều kiện'));
-    return `<div class="prep"><b>Bạn cần chuẩn bị</b>
+    const lv = (l) => (l === 'B' ? tag('bad', 'Bắt buộc') : l === 'ĐK1' ? tag('bad', 'ĐK1') : tag('warn', 'ĐK2 · nhắc'));
+    return `<div class="prep"><b>${compact ? 'Checklist AI sẽ dùng' : 'Bạn cần chuẩn bị'}</b>${s.row ? `<small class="muted">Checklist FCI · dòng ${s.row}</small>` : ''}
       <ul>${s.prep.map(([l, d, c]) => `<li><div>${esc(d)} ${lv(l)}</div>${c ? `<small>${esc(c)}</small>` : ''}</li>`).join('')}</ul>
-      <b>AI sẽ làm</b>
+      ${compact ? '' : '<small class="muted"><b>Bắt buộc</b>, <b>ĐK1</b> (khi điều kiện xảy ra): thiếu thì không gửi được. <b>ĐK2</b>: AI nhắc, bạn xác nhận không có và ghi lý do thì vẫn gửi được.</small>'}
+      ${compact ? '' : `<b>Khi bạn bấm Gửi, AI sẽ</b>
       <ol>${s.aiDoes.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-      <div class="steps">${['Tải chứng từ', 'Trả lời AI', 'Điền form', 'Bổ sung / giải trình', 'Gửi'].map((x, i) => `<span><i>${i + 1}</i>${x}</span>`).join('')}</div>
+      <div class="steps">${['Nhập form, đính kèm chứng từ', 'Bấm Gửi', 'AI kiểm tra', 'Bổ sung / giải trình nếu thiếu', 'Gửi lại → tạo ticket'].map((x, i) => `<span><i>${i + 1}</i>${x}</span>`).join('')}</div>`}
     </div>`;
-  }
-
-  function picker() {
-    const s = sc();
-    return `<div class="modal"><div class="dialog"><header><b>Chọn chứng từ</b><small>Mô phỏng hộp chọn file · ${esc(s.title)}</small></header>
-      <div class="dialog-list">${s.files.map((f) => `<label><input type="checkbox" checked> ${esc(f.name)}</label>`).join('')}</div>
-      <footer><span>${s.files.length} file</span><button class="btn sm ghost" data-a="pickCancel">Hủy</button><button class="btn sm pri" data-a="picked">Mở</button></footer></div></div>`;
   }
 
   // ================= Render: kế toán =================
@@ -378,9 +422,9 @@
     'c1-5': 'Khách hàng dời lịch họp sang 21/11, trưởng bộ phận đã đồng ý qua email.',
     'g-1': 'Đã yêu cầu NCC gửi giấy ủy quyền 2026.',
     'p-5': 'Phát sinh 2 ca vệ sinh ngoài giờ sau sự kiện 20/11, có xác nhận của HCNS.',
-    'k3-3': 'Khách hàng dời buổi nghiệm thu sang sáng 05/12, trưởng bộ phận đã đồng ý qua email.',
-    'k5-8': 'Chuyến 11/12 là ra sân bay do chuyến bay về đổi giờ, đã có email hãng bay.',
-    'k6-4': 'Khách hàng chiến lược, Giám đốc TTKD đã duyệt vượt hạn mức qua email ngày 27/11.',
+    'k3-2': 'Đi gặp khách hàng Đà Nẵng (vai trò sale), không cần giấy đi đường.',
+    'k5-5': 'Hãng chỉ xuất 1 hóa đơn cho 2 vé, tên và chặng từng người đã có trên boarding pass.',
+    'k6-2': 'Nhà hàng không xuất phiếu tính tiền riêng, chi tiết món đã có trên hóa đơn PDF.',
   };
   function accData(id) {
     if (S.acc[id]) return S.acc[id];
@@ -398,7 +442,7 @@
         return it;
       });
       general = clone(s.general);
-      [...items.flatMap((i) => i.checks), ...general].forEach((c) => { if (DEFAULT_EXPL[c.id]) { c.explanation = DEFAULT_EXPL[c.id]; c.status = 'resolved'; } });
+      [...items.flatMap((i) => i.checks), ...general].forEach((c) => { if (DEFAULT_EXPL[c.id]) { c.explanation = DEFAULT_EXPL[c.id]; c.status = c.level === 'K2' ? 'waived' : 'resolved'; } });
     }
     S.acc[id] = { t, s, items, general, open: 0, view: 'check',
       history: [{ time: '09:12', who: t.creator, text: 'Gửi đề nghị', version: 1 }] };
@@ -430,7 +474,7 @@
     if (S.ctx.role === 'config') { el.innerHTML = ''; return; }
     if (S.collapsed) { el.innerHTML = '<button class="ai-rail" data-a="collapse">✦ Trợ lý AI</button>'; return; }
     if (S.ctx.role === 'acc') { el.innerHTML = accPanel(); return; }
-    el.innerHTML = head('Tab riêng, không đổi màn ePayment') + (S.ctx.page === 'home' ? userHome() : userForm());
+    el.innerHTML = head('Kiểm tra hồ sơ khi bấm Gửi') + (S.ctx.page === 'home' ? userHome() : userForm());
   }
 
   // ================= Sự kiện trong tab AI =================
@@ -442,11 +486,7 @@
     const handlers = {
       collapse: () => { S.collapsed = !S.collapsed; },
       newForm: () => EP.newForm(),
-      pick: () => { S.stage = 'picking'; },
-      pickCancel: () => { S.stage = 'idle'; },
-      picked: () => { S.files = clone(sc().files); S.stage = 'processing'; S.progress = 0; S.qi = 0; run(); },
-      answer,
-      fill,
+      demoFill,
       view: () => { if (acc) acc.view = v; else S.view = v; },
       open: () => { if (acc) acc.open = acc.open === +v ? null : +v; else S.open = S.open === +v ? null : +v; },
       toggleOk: () => { S.showOk[v] = !S.showOk[v]; },
@@ -455,6 +495,8 @@
       edit: () => { S.edit[id] = v; },
       cancelEdit: () => { delete S.edit[id]; },
       saveExplain: () => actions.explain(id, document.getElementById('f-' + id).value),
+      saveWaive: () => actions.waive(id, document.getElementById('f-' + id).value),
+      done: () => actions.done(id),
       saveTicket: () => actions.ticket(id, document.getElementById('f-' + id).value),
       recheckChanged: () => actions.recheckChanged(),
       openAcc: () => EP.openAcc(v),
@@ -495,7 +537,7 @@
   });
 
   window.AI = {
-    onCtx, onFormChanged, onSubmitted, render,
+    onCtx, onFormChanged, onSubmitted, render, beforeSubmit,
     setScenario(id) {
       Object.assign(S, { scenarioId: id, stage: 'idle', items: [], general: [], files: [], history: [], view: 'check', open: 0, ticketId: null, version: 0, edit: {}, showOk: {} });
       EP.setGate({ blocked: false, reason: '' });
