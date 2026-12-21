@@ -222,3 +222,19 @@ body.full .page-full { display: block; flex: 1; overflow: auto; background: #f4f
 /* ePayment không co lại khi màn hẹp: cuộn ngang thay vì bóp chữ */
 .ep > * { min-width: 980px; }
 .ep-title { white-space: nowrap; }
+
+/* Phase 1 · chọn bộ hồ sơ + "Bạn cần chuẩn bị" */
+.setpick select { width: 100%; min-width: 0; background: #fff; }
+.prep { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.prep > b { font-size: 13px; margin-top: 2px; }
+.prep ul, .prep ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.prep ul { list-style: none; padding-left: 0; }
+.prep ul li { border-left: 2px solid var(--p-soft); padding-left: 8px; }
+.prep li small { color: var(--sub); display: block; }
+.prep ol li { color: var(--sub); }
+.prep .steps { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--sub); font-size: 11.5px; }
+.prep .steps i { font-style: normal; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--p-soft); color: var(--p); font-size: 10px; margin-right: 4px; }
+.hero .sets { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--sub); align-items: center; }
+.cfg-phase { display: flex; gap: 6px; margin: 8px 0; }
+.cfg-phase .chip { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 10px; font-size: 12px; }
+.cfg-phase .chip.on { background: #6d4ef2; color: #fff; border-color: #6d4ef2; }
