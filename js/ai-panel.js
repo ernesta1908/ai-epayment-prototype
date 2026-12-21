@@ -13,7 +13,7 @@
   const S = {
     ctx: null,
     collapsed: false,
-    scenarioId: 's1',
+    scenarioId: 's3',
     view: 'check', // check | history
     stage: 'idle', // idle | picking | processing | ready | filled
     progress: 0,
@@ -290,7 +290,8 @@
   // ================= Render: người đề nghị =================
   function userHome() {
     return `<div class="ai-body">
-      <div class="hero"><b>Tạo đề nghị từ chứng từ</b><p>Tải hóa đơn, hợp đồng, tờ trình lên. AI chia theo từng khoản, điền nháp vào form và báo thiếu gì.</p>
+      <div class="hero"><b>Tạo đề nghị từ chứng từ</b><p>Chọn bộ hồ sơ, tải chứng từ lên. AI chia theo từng khoản, điền nháp vào form và báo thiếu gì.</p>
+        <div class="sets">Đang hỗ trợ: ${Object.values(D.SCENARIOS).filter((x) => x.phase === 1).map((x) => tag('info', esc(x.label))).join(' ')}</div>
         <button class="btn pri block" data-a="newForm">Bắt đầu</button></div>
       ${S.todo.length ? `<h4>Cần bạn xử lý</h4>${S.todo.map((t) => `<div class="todo"><div><b>${t.id} · ${esc(t.title)}</b><small>${esc(t.text)}</small></div><button class="btn sm">${t.btn}</button></div>`).join('')}` : ''}
     </div>`;
@@ -313,8 +314,10 @@
 
     if (S.stage === 'idle' || S.stage === 'picking') {
       return `<div class="ai-body">${unitLine}
+        ${setPicker()}
+        ${prepCard(sc())}
         <button class="drop" data-a="pick"><b>Kéo thả hoặc chọn chứng từ</b><small>PDF, XML, ảnh, bản scan · nhiều file một lần</small></button>
-        <p class="hint">Hợp đồng đã nộp ở đề nghị trước thì không cần tải lại.</p>
+        <p class="hint">Chưa đủ hồ sơ vẫn tải lên được. AI sẽ chỉ ra còn thiếu gì.</p>
         ${S.stage === 'picking' ? picker() : ''}</div>`;
     }
     if (S.stage === 'processing') {
@@ -330,7 +333,7 @@
     if (S.stage === 'ready') {
       const s = sc();
       return `<div class="ai-body">${unitLine}
-        <div class="hero ok"><b>Đã chuẩn bị xong</b><p>${s.items.length} khoản · ${fmt(s.items.reduce((a, i) => a + i.invoice.total, 0))}đ · ${S.files.length} file</p>
+        <div class="hero ok"><b>Đã chuẩn bị xong</b><p>${s.items.length} khoản · ${fmt(s.items.reduce((a, i) => a + i.invoice.total, 0))}đ · ${S.files.length} file${s.secs ? ` · xử lý trong ${s.secs} giây` : ''}</p>
           <button class="btn pri block" data-a="fill">Điền vào form</button><small>Bạn xem lại trên form rồi tự bấm Gửi.</small></div></div>`;
     }
     // Đã điền: kết quả kiểm tra theo từng khoản
@@ -340,6 +343,26 @@
       ${S.items.map((it, i) => itemCard(it, i, S.items.length, 'user', S.open)).join('')}
       ${generalCard(S.general, sc().validated, 'user', S.open)}`;
     return tabs([['check', 'Kiểm tra'], ['history', `Lịch sử${S.version ? ' · v' + S.version : ''}`]], S.view) + `<div class="ai-body">${body}</div>`;
+  }
+
+  // Chọn bộ hồ sơ (khoản chi). Phase 1 có 4 bộ; bộ khác hiện mờ và ghi phase.
+  const LATER = [['Quà tặng khách hàng', 2], ['Visa, hộ chiếu', 2], ['Chi cho cá nhân theo bảng kê', 2], ['Mua hàng hóa, tài sản', 3], ['Dịch vụ định kỳ theo hợp đồng', 3]];
+  function setPicker() {
+    const p1 = Object.values(D.SCENARIOS).filter((x) => x.phase === 1);
+    return `<label class="field setpick"><span>Bộ hồ sơ (khoản chi)</span>
+      <select data-a="pickSet">${p1.map((x) => `<option value="${x.id}" ${x.id === S.scenarioId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+        ${sc().phase ? '' : `<option value="${S.scenarioId}" selected>${esc(sc().label)} (mẫu nâng cao)</option>`}
+        <optgroup label="Các phase sau">${LATER.map(([n, ph]) => `<option disabled>${n} · Phase ${ph}</option>`).join('')}</optgroup></select></label>`;
+  }
+  function prepCard(s) {
+    if (!s.prep) return '';
+    const lv = (l) => (l === 'B' ? tag('bad', 'Bắt buộc') : tag('warn', 'Khi có điều kiện'));
+    return `<div class="prep"><b>Bạn cần chuẩn bị</b>
+      <ul>${s.prep.map(([l, d, c]) => `<li><div>${esc(d)} ${lv(l)}</div>${c ? `<small>${esc(c)}</small>` : ''}</li>`).join('')}</ul>
+      <b>AI sẽ làm</b>
+      <ol>${s.aiDoes.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      <div class="steps">${['Tải chứng từ', 'Trả lời AI', 'Điền form', 'Bổ sung / giải trình', 'Gửi'].map((x, i) => `<span><i>${i + 1}</i>${x}</span>`).join('')}</div>
+    </div>`;
   }
 
   function picker() {
@@ -355,6 +378,9 @@
     'c1-5': 'Khách hàng dời lịch họp sang 21/11, trưởng bộ phận đã đồng ý qua email.',
     'g-1': 'Đã yêu cầu NCC gửi giấy ủy quyền 2026.',
     'p-5': 'Phát sinh 2 ca vệ sinh ngoài giờ sau sự kiện 20/11, có xác nhận của HCNS.',
+    'k3-3': 'Khách hàng dời buổi nghiệm thu sang sáng 05/12, trưởng bộ phận đã đồng ý qua email.',
+    'k5-8': 'Chuyến 11/12 là ra sân bay do chuyến bay về đổi giờ, đã có email hãng bay.',
+    'k6-4': 'Khách hàng chiến lược, Giám đốc TTKD đã duyệt vượt hạn mức qua email ngày 27/11.',
   };
   function accData(id) {
     if (S.acc[id]) return S.acc[id];
@@ -464,6 +490,7 @@
     if (!s) return;
     if (s.dataset.a === 'pickType') actions.pickType(s.dataset.id, s.value);
     if (s.dataset.a === 'budget') actions.budget(+s.dataset.no, +s.dataset.i, s.value);
+    if (s.dataset.a === 'pickSet') { window.AI.setScenario(s.value); window.SIM && SIM.syncScenario(s.value); }
     render();
   });
 
