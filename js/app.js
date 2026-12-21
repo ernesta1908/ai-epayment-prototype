@@ -9,7 +9,7 @@
     const all = Object.values(D.SCENARIOS);
     const scen = SIM.view === 'user'
       ? `<span class="sim-sep"></span><span class="sim-label">Phase 1 · 4 bộ hồ sơ</span>${all.filter((s) => s.phase === 1).map(chip).join('')}
-         <span class="sim-sep"></span><span class="sim-label">Mẫu nâng cao</span>${all.filter((s) => !s.phase).map(chip).join('')}`
+         <span class="sim-sep"></span><span class="sim-label">Mẫu nâng cao</span>${all.filter((s) => !s.phase && !s.gen).map(chip).join('')}`
       : '';
     document.getElementById('sim').innerHTML = `<b>PROTOTYPE</b>${views.map(([id, l]) => `<button class="chip ${id === SIM.view ? 'on' : ''}" data-view="${id}">${l}</button>`).join('')}${scen}
       <span class="sp"></span><button class="chip" data-reset>Làm lại</button>`;
