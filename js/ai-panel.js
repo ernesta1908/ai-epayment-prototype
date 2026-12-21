@@ -345,8 +345,7 @@
   function userHome() {
     return `<div class="ai-body">
       <div class="hero"><b>Kiểm tra hồ sơ trước khi gửi</b><p>Bạn lập đề nghị trên ePayment như bình thường. Khi bấm Gửi, AI kiểm tra chứng từ theo checklist; hồ sơ đạt mới tạo ticket.</p>
-        <div class="sets">Đang hỗ trợ: ${Object.values(D.SCENARIOS).filter((x) => x.phase === 1).map((x) => tag('info', esc(x.label))).join(' ')}</div>
-        <button class="btn pri block" data-a="newForm">Tạo đề nghị</button></div>
+        <div class="sets">Đang hỗ trợ: ${Object.values(D.SCENARIOS).filter((x) => x.phase === 1).map((x) => tag('info', esc(x.label))).join(' ')}</div></div>
       ${S.todo.length ? `<h4>Cần bạn xử lý</h4>${S.todo.map((t) => `<div class="todo"><div><b>${t.id} · ${esc(t.title)}</b><small>${esc(t.text)}</small></div><button class="btn sm">${t.btn}</button></div>`).join('')}` : ''}
     </div>`;
   }
