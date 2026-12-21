@@ -423,7 +423,61 @@ window.EOS_DATA = (() => {
     validated: ['Khoản chi khớp dòng 5 của Checklist FCI', 'Hóa đơn chưa dùng ở đề nghị nào khác'],
   };
 
-  const SCENARIOS = { s3, s4, s5, s6, s1, s2 };
+  // ---------- Các bộ còn lại của Checklist FCI: sinh tự động từ js/checklists.js ----------
+  // Mỗi bộ có 1 khoản chi mẫu: đủ hồ sơ trừ 1 hồ sơ Bắt buộc (để thấy AI chặn), 1 hồ sơ ĐK2 chưa có (để thấy AI nhắc).
+  const VENDOR = 'CÔNG TY TNHH DỊCH VỤ MẪU';
+  const VENDOR_BANK = { acc: '**** 2611', name: VENDOR, bank: 'Ngân hàng Mẫu', branch: 'CN Hà Nội' };
+  const FILE_OF = (d) => d.split(' / ')[0].replace(/^(QĐ|Hóa đơn)$/, '$1') + ' mẫu.pdf';
+  function genScenario(r) {
+    const DOCS = window.EOS_CHECKLISTS.DOCS;
+    const [stt, part, full, codes, others, conds] = r;
+    const label = full.split(':')[0].split('(')[0].trim();
+    const lv = { B: 'B', 1: 'K1', 2: 'K2' };
+    const docs = [...codes].map((c, i) => [c, DOCS[i]]).filter(([c]) => lv[c])
+      .concat(others.map((x) => { const m = x.match(/^(B|ĐK1|ĐK2|ĐK)\s*:\s*(.*)$/); return m ? [m[1] === 'B' ? 'B' : m[1] === 'ĐK2' ? '2' : '1', m[2].replace(/\.$/, '')] : null; }).filter(Boolean)).map(([c, d]) => [c, d.charAt(0).toUpperCase() + d.slice(1)]);
+    const cond = conds[0] || '';
+    const prep = docs.map(([c, d]) => [c === 'B' ? 'B' : c === '1' ? 'ĐK1' : 'ĐK2', d + (/^Hóa đơn$/.test(d) ? ' (XML + PDF)' : ''), c === 'B' ? '' : cond]);
+    const bs = docs.filter(([c]) => c === 'B');
+    const k1 = docs.filter(([c]) => c === '1');
+    const missB = bs.length > 1 ? bs[bs.length - 1][1] : k1.length ? k1[k1.length - 1][1] : null;
+    const warn2 = (docs.find(([c]) => c === '2') || [])[1];
+    const files = docs.filter(([c, d]) => d !== missB && d !== warn2).map(([, d]) => ({ name: FILE_OF(d), type: d, item: 1 }));
+    const hasInv = docs.some(([, d]) => d === 'Hóa đơn');
+    if (hasInv) files.push({ name: 'Hóa đơn mẫu.xml', type: 'Hóa đơn XML', item: 1 });
+    const id = 'r' + stt;
+    const checks = docs.map(([c, d], i) => {
+      const base = { id: `${id}-${i}`, level: lv[c], title: d };
+      if (d === missB) return { ...base, title: 'Thiếu ' + d.charAt(0).toLowerCase() + d.slice(1), status: 'missing', detail: c === 'B' ? `Hồ sơ Bắt buộc của dòng ${stt} nhưng chưa thấy trong file đính kèm. Tải lên rồi bấm Gửi lại.` : `Hồ sơ ĐK1: điều kiện xảy ra với đề nghị này${cond ? ` (${cond.charAt(0).toLowerCase() + cond.slice(1)})` : ''} nên bắt buộc. Tải lên rồi bấm Gửi lại.`, actions: ['upload', 'sample'] };
+      if (d === warn2) return { ...base, title: 'Chưa có ' + d.charAt(0).toLowerCase() + d.slice(1), status: 'warn', detail: (cond ? `Checklist ghi: ${cond}. ` : '') + 'Nếu khoản chi này không cần, bấm "Không có hồ sơ này" và ghi lý do, vẫn gửi được.', actions: ['upload', 'waive'] };
+      return { ...base, status: 'ok', detail: d === 'Hóa đơn' ? 'Có đủ XML và PDF, thông tin khớp form.' : c === '1' ? 'Điều kiện xảy ra với đề nghị này, đã có hồ sơ.' : 'Đã có, khớp với đề nghị.' };
+    });
+    const amount = 5000000;
+    return {
+      id, phase: 0, gen: true, row: stt, label, name: full, paymentType: 'Thanh toán', secs: 4,
+      title: `${label} · mẫu`,
+      prep,
+      aiDoes: [`Nhận diện khoản chi: dòng ${stt} "${label}"`, 'Kiểm tra đủ hồ sơ Bắt buộc', 'Kiểm tra hồ sơ ĐK1 khi điều kiện xảy ra', 'Nhắc hồ sơ ĐK2, cho xác nhận không có'],
+      files,
+      header: { method: 'Chuyển khoản', receiver: hasInv ? 'Nhà cung cấp' : 'Cá nhân', term: 'Ngay', desc: `Thanh toán ${label.toLowerCase()} (mẫu)`, period: '12-2026', bank: hasInv ? VENDOR_BANK : ME_BANK },
+      advance: 0,
+      items: [{
+        no: 1, kind: label, group: label,
+        invoice: { type: hasInv ? 'Hóa đơn GTGT' : label, so: hasInv ? '0001234' : '', kh: hasInv ? '1C26TMA' : '', date: '15-12-2026', mst: hasInv ? '0100000000' : '', ncc: hasInv ? VENDOR : ME, goods: label, amount, vat: 0, total: amount },
+        docs: files.map((f) => f.name),
+        alloc: [{ who: label, budget: BUDGET.PMO, period: '12-2026', amount }],
+        checks,
+      }],
+      general: [],
+      validated: [`Khoản chi khớp dòng ${stt} của Checklist FCI`],
+    };
+  }
+  const P1_ROW = { 1: 's3', 2: 's4', 3: 's5', 5: 's6' };
+  const GEN = {};
+  (window.EOS_CHECKLISTS ? window.EOS_CHECKLISTS.FCI : []).forEach((r) => { if (!P1_ROW[r[0]]) { const g = genScenario(r); GEN[g.id] = g; } });
+  // Thứ tự bộ hồ sơ theo Checklist FCI (dùng cho dropdown)
+  const FCI_SETS = (window.EOS_CHECKLISTS ? window.EOS_CHECKLISTS.FCI : []).map((r) => P1_ROW[r[0]] || 'r' + r[0]);
+
+  const SCENARIOS = { s3, s4, s5, s6, s1, s2, ...GEN };
 
   // Danh sách "Đề nghị của tôi" (trang chủ người đề nghị)
   const MY_TICKETS = [
@@ -452,7 +506,7 @@ window.EOS_DATA = (() => {
   };
 
 
-  return { USER, ACC, APPROVAL_UNITS, AI_PAYMENT_TYPES, SCENARIOS, MY_TICKETS, ACC_TICKETS, VISIBLE_TICKETS, BUDGET };
+  return { FCI_SETS, USER, ACC, APPROVAL_UNITS, AI_PAYMENT_TYPES, SCENARIOS, MY_TICKETS, ACC_TICKETS, VISIBLE_TICKETS, BUDGET };
 })();
 
 window.fmt = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('vi-VN'));
