@@ -345,7 +345,7 @@
   function userHome() {
     return `<div class="ai-body">
       <div class="hero"><b>Kiểm tra hồ sơ trước khi gửi</b><p>Bạn lập đề nghị trên ePayment như bình thường. Khi bấm Gửi, AI kiểm tra chứng từ theo checklist; hồ sơ đạt mới tạo ticket.</p>
-        <div class="sets">Đang hỗ trợ: ${Object.values(D.SCENARIOS).filter((x) => x.phase === 1).map((x) => tag('info', esc(x.label))).join(' ')}</div></div>
+        <div class="sets">Đang hỗ trợ: ${D.FCI_SETS.length} bộ hồ sơ theo Checklist FCI</div></div>
       ${S.todo.length ? `<h4>Cần bạn xử lý</h4>${S.todo.map((t) => `<div class="todo"><div><b>${t.id} · ${esc(t.title)}</b><small>${esc(t.text)}</small></div><button class="btn sm">${t.btn}</button></div>`).join('')}` : ''}
     </div>`;
   }
@@ -394,14 +394,12 @@
     return tabs([['check', 'Kiểm tra'], ['history', `Lịch sử${S.version ? ' · v' + S.version : ''}`]], S.view) + `<div class="ai-body">${body}</div>`;
   }
 
-  // Chọn bộ hồ sơ (khoản chi). Phase 1 có 4 bộ; bộ khác hiện mờ và ghi phase.
-  const LATER = [['Quà tặng khách hàng', 2], ['Visa, hộ chiếu', 2], ['Chi cho cá nhân theo bảng kê', 2], ['Mua hàng hóa, tài sản', 3], ['Dịch vụ định kỳ theo hợp đồng', 3]];
+  // Chọn bộ hồ sơ (khoản chi): đủ các dòng của Checklist FCI. 4 bộ Phase 1 có kịch bản chi tiết; các bộ khác sinh từ checklist.
   function setPicker() {
-    const p1 = Object.values(D.SCENARIOS).filter((x) => x.phase === 1);
-    return `<label class="field setpick"><span>Bộ hồ sơ (khoản chi)</span>
-      <select data-a="pickSet">${p1.map((x) => `<option value="${x.id}" ${x.id === S.scenarioId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
-        ${sc().phase ? '' : `<option value="${S.scenarioId}" selected>${esc(sc().label)} (mẫu nâng cao)</option>`}
-        <optgroup label="Các phase sau">${LATER.map(([n, ph]) => `<option disabled>${n} · Phase ${ph}</option>`).join('')}</optgroup></select></label>`;
+    const opt = (id) => { const x = D.SCENARIOS[id]; return x ? `<option value="${id}" ${id === S.scenarioId ? 'selected' : ''}>${esc(x.row)}. ${esc(x.label)}${x.phase === 1 ? ' · Phase 1' : ''}</option>` : ''; };
+    return `<label class="field setpick"><span>Bộ hồ sơ (khoản chi) · ${D.FCI_SETS.length} bộ theo Checklist FCI</span>
+      <select data-a="pickSet">${D.FCI_SETS.map(opt).join('')}
+        ${sc().row ? '' : `<option value="${S.scenarioId}" selected>${esc(sc().label)} (mẫu nâng cao)</option>`}</select></label>`;
   }
   function prepCard(s, compact) {
     if (!s.prep) return '';
