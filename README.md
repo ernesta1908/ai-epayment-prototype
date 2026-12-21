@@ -3,6 +3,20 @@
 Mở `index.html` (hoặc chạy `python3 -m http.server` trong thư mục này rồi vào http://localhost:8000).
 Thanh đen trên cùng chỉ để demo: đổi vai (Người đề nghị / Kế toán / Cấu hình) và bộ hồ sơ mẫu.
 
+## Phase 1 · 4 bộ hồ sơ
+
+Mỗi bộ có một kịch bản đi hết luồng: chọn bộ hồ sơ → xem *Bạn cần chuẩn bị* / *AI sẽ làm* → tải chứng từ → trả lời 1 câu hỏi của AI → điền form → bị chặn Gửi vì thiếu 1 hồ sơ bắt buộc → bổ sung / giải trình → Gửi. Kế toán có sẵn 1 ticket cho mỗi bộ.
+
+| Bộ hồ sơ | Tình huống mẫu | AI bắt được |
+|---|---|---|
+| Phụ cấp CTP trong nước | Đà Nẵng 02–05/12, 1 người | Thiếu bằng chứng lộ trình chiều về; đề nghị 4 ngày nhưng tờ trình duyệt 3 |
+| Phụ cấp CTP nước ngoài | Singapore 07–10/12 | File check-in không phải boarding pass → thiếu thẻ lên máy bay chiều về; quy đổi định mức USD |
+| Chi phí chuyến công tác có hóa đơn | HCM 09–10/12, 2 người, KS + vé + Grab | Hóa đơn vé 2 khách → bắt buộc bảng kê sử dụng vé; 1 chuyến Grab ngoài ngày công tác; tách ngân sách theo bộ phận |
+| Tiếp khách | Nhà hàng 10.763.700đ, tự quẹt thẻ | Hóa đơn "theo bảng kê" → thiếu bảng kê món; vượt hạn mức TTKD; tự ghi file theo dõi hạn mức |
+
+Checklist Phase 1 (trang Cấu hình) lấy từ phiếu khảo sát FCI, cột B / ĐK. Số định mức trong kịch bản là số mẫu.
+Hai kịch bản cũ (Công tác HCM nhiều người, Vệ sinh VP có trả trước) để ở nhóm *Mẫu nâng cao*.
+
 ## Phạm vi màn hình
 
 | Màn | Nội dung |
@@ -11,7 +25,7 @@ Thanh đen trên cùng chỉ để demo: đổi vai (Người đề nghị / K�
 | Kế toán · tab AI | Danh sách đề nghị AI đã đọc trước → rà soát theo từng khoản kèm giải trình → Chấp nhận / Yêu cầu bổ sung → kế toán tự tải bổ sung (chỉ kiểm tra lại khoản đó) |
 | Cấu hình checklist | Checklist theo đơn vị, mỗi dòng là **Bắt buộc** (chặn Gửi) hoặc **Cảnh báo** (cho giải trình), có phiên bản |
 
-Giai đoạn 1 chỉ bật AI cho: Thanh toán, Thanh toán trước, Tạm ứng.
+Phase 1 chỉ bật AI cho loại Thanh toán. Tạm ứng thêm ở Phase 2, trả trước / hoàn ứng ở Phase 3.
 
 ## Giữ cho khả thi kỹ thuật
 
@@ -36,7 +50,7 @@ Nguyên tắc phía EOS:
 ```
 index.html
 css/styles.css     giao diện ePayment (giữ nguyên) + tab AI
-js/data.js         dữ liệu mẫu: 2 bộ hồ sơ, checklist, danh sách ticket
+js/data.js         dữ liệu mẫu: 4 bộ Phase 1 + 2 mẫu nâng cao, checklist theo phase, danh sách ticket
 js/epayment.js     màn ePayment (mô phỏng)
 js/ai-panel.js     tab Trợ lý AI
 js/app.js          thanh demo + trang cấu hình checklist
