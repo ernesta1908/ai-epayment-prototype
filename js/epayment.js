@@ -38,13 +38,13 @@
   const formChanged = (p) => window.AI && AI.onFormChanged(p);
 
   // ---------- Các thao tác Trợ lý AI gọi vào form ----------
-  function fillDraft(draft) {
+  function fillDraft(draft, msg) {
     Object.assign(H.form, draft.header);
     H.form.items = JSON.parse(JSON.stringify(draft.items));
     H.form.advance = draft.advance || 0;
     H.form.bank = draft.header.bank;
     render();
-    toast('Trợ lý AI đã điền nháp vào form. Bạn xem lại trước khi Gửi.');
+    toast(msg || 'Đã điền form.');
   }
   function updateItem(no, patch) {
     const it = H.form.items.find((i) => i.no === no);
@@ -258,9 +258,12 @@
   function renderGate() {
     const btn = $('#ep-send'); const lbl = $('#ep-gate');
     if (!btn) return;
-    btn.disabled = !!H.gate.blocked;
-    lbl.innerHTML = H.gate.blocked ? `🔒 Trợ lý AI: ${esc(H.gate.reason)}` : H.gate.reason ? `✓ Gửi được · ${esc(H.gate.reason)}` : '';
-    lbl.className = 'ep-gate ' + (H.gate.blocked ? 'bad' : 'ok');
+    // Gửi luôn bấm được (trừ lúc AI đang kiểm tra). Bấm Gửi → AI validate → đạt mới tạo ticket.
+    btn.disabled = !!H.gate.busy;
+    btn.textContent = H.gate.busy ? 'Đang kiểm tra…' : 'Gửi';
+    lbl.innerHTML = H.gate.busy ? '⏳ Trợ lý AI đang kiểm tra hồ sơ trước khi gửi…'
+      : H.gate.blocked ? `🔒 Chưa tạo ticket: ${esc(H.gate.reason)}` : H.gate.reason ? `✓ ${esc(H.gate.reason)}` : '';
+    lbl.className = 'ep-gate ' + (H.gate.busy ? '' : H.gate.blocked ? 'bad' : 'ok');
   }
 
   // ---------- Sự kiện người dùng trên ePayment ----------
@@ -278,7 +281,7 @@
     if (ot && ot.dataset.openTicket) openForm(ot.dataset.openTicket);
     const acc = e.target.closest('[data-acc]');
     if (acc) openAcc(acc.dataset.acc);
-    if (e.target.id === 'ep-send' && !e.target.disabled) submit();
+    if (e.target.id === 'ep-send' && !e.target.disabled) trySubmit();
   });
 
   document.addEventListener('change', (e) => {
@@ -318,6 +321,13 @@
     render(); emitCtx();
   }
 
+  // Bấm Gửi: kiểm tra form tối thiểu, rồi để Trợ lý AI validate. AI gọi EP.submit() khi hồ sơ đạt.
+  function trySubmit() {
+    if (!H.form.approvalUnit) { toast('Chọn Đơn vị phê duyệt trước khi Gửi.'); return; }
+    if (!H.form.items.length) { toast('Nhập khoản chi và đính kèm chứng từ trước khi Gửi.'); return; }
+    if (window.AI && AI.beforeSubmit) AI.beforeSubmit(); else submit();
+  }
+
   function submit() {
     const total = H.form.items.reduce((s, i) => s + i.invoice.total, 0);
     if (!H.form.approvalUnit) { toast('Chọn Đơn vị phê duyệt trước khi Gửi.'); return; }
@@ -344,7 +354,7 @@
   }
 
   window.EP = {
-    setRole, newForm, render, toast, ctx, fillDraft, updateItem, setGate, openForm, openAcc,
+    setRole, newForm, render, toast, ctx, fillDraft, updateItem, setGate, openForm, openAcc, submit,
     notifyUser(ticketId) { toast(`ePayment đã gửi thông báo yêu cầu bổ sung cho người đề nghị ticket ${ticketId}.`); },
     reset() { H.form = blankForm(); H.myTickets = D.MY_TICKETS.slice(); H.ticketId = null; H.editing = false; H.gate = { blocked: false, reason: '' }; H.payType = 'Thanh toán'; setRole(H.role); },
     setPayType(t) { H.payType = t; render(); emitCtx(); },
