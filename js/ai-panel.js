@@ -49,10 +49,10 @@
     if (S.busy.has(it.no)) return 'busy';
     if (it.stale) return 'stale';
     if (it.checks.some((c) => (c.level === 'B' || c.level === 'K1') && c.status === 'missing')) return 'bad';
-    if (it.checks.some((c) => c.status === 'warn') || it.alloc.some((a) => !a.budget)) return 'warn';
+    if (it.checks.some((c) => c.status === 'warn' || c.status === 'ask') || it.alloc.some((a) => !a.budget)) return 'warn';
     return 'ok';
   }
-  const issueCount = (checks) => checks.filter((c) => c.status === 'missing' || c.status === 'warn').length;
+  const issueCount = (checks) => checks.filter((c) => c.status === 'missing' || c.status === 'warn' || c.status === 'ask').length;
 
   function gate() {
     if (S.stage !== 'filled') return { blocked: false, reason: '' };
@@ -61,11 +61,55 @@
     if (stale.length) return { blocked: true, reason: `Khoản ${stale.map((i) => i.no).join(', ')} vừa đổi, cần kiểm tra lại` };
     const hard = checksOf(S.items, S.general).filter(({ c }) => (c.level === 'B' || c.level === 'K1') && c.status === 'missing');
     const warns = checksOf(S.items, S.general).filter(({ c }) => c.status === 'warn').length + missingBudget(S.items);
-    if (hard.length || warns) return { blocked: true, reason: [hard.length && `thiếu ${hard.length} hồ sơ bắt buộc`, warns && `${warns} mục cần bổ sung hoặc ghi lý do`].filter(Boolean).join(', ') };
+    const asks = checksOf(S.items, S.general).filter(({ c }) => c.status === 'ask').length;
+    if (hard.length || warns || asks) return { blocked: true, reason: [hard.length && `thiếu ${hard.length} hồ sơ bắt buộc`, asks && `${asks} mục cần bạn bổ sung thông tin`, warns && `${warns} mục cần bổ sung hoặc ghi lý do`].filter(Boolean).join(', ') };
     return { blocked: false, reason: 'Hồ sơ đạt. Bấm Gửi để tạo ticket.' };
   }
   const syncGate = () => EP.setGate({ ...gate(), busy: S.stage === 'validating' || S.busy.size > 0 });
   const log = (text, who = D.USER.name, version) => S.history.unshift({ time: now(), who, text, version });
+
+  // ================= Trường hợp AI cần người lập bổ sung thông tin =================
+  const OTHER = 'Người khác (không có trong tờ trình)';
+  // Hóa đơn phòng nhiều người: ghép từng mã đặt phòng trên bảng kê với 1 người trong tờ trình
+  function refreshRooms(c) {
+    const un = c.rooms.filter((r) => !r.who);
+    const other = c.rooms.filter((r) => r.who === OTHER);
+    const sum = c.rooms.reduce((a, r) => a + r.amount, 0);
+    if (un.length) {
+      c.status = 'ask'; c.title = `Bảng kê đặt phòng: ${un.length} phòng chưa rõ của ai`;
+      c.detail = `${un[0].why} Chọn người ở phòng ${un[0].code} trong bảng dưới.`;
+    } else if (other.length) {
+      c.status = 'missing'; c.title = `Phòng ${other.map((r) => r.code).join(', ')} của người không có trong tờ trình`;
+      c.detail = 'Mỗi dòng bảng kê phải ghép với một người có trong QĐ / tờ trình cử đi công tác. Tải tờ trình của người này, hoặc tách phòng này ra đề nghị khác.';
+      c.actions = ['upload'];
+    } else {
+      c.status = 'ok'; c.title = `Bảng kê đặt phòng: ghép đủ ${c.rooms.length}/${c.rooms.length} phòng`;
+      c.detail = `Mỗi phòng khớp 1 người trong tờ trình, ngày ở nằm trong thời gian công tác. Tổng bảng kê ${fmt(sum)}đ khớp hóa đơn.`;
+    }
+  }
+  // Định mức lưu trú / phụ cấp: tính theo từng người (cấp bậc, nơi đến, số ngày / đêm)
+  function refreshNorm(c) {
+    const n = c.norm; const fx = n.fx || 1;
+    n.rows.forEach((r) => { r.entitled = r.rate != null && r.qty != null ? Math.round(r.qty * r.rate * fx) : null; });
+    const unknown = n.rows.filter((r) => r.entitled == null);
+    const over = n.rows.filter((r) => r.entitled != null && r.claimed > r.entitled);
+    if (c.status === 'resolved' && !unknown.length) return;
+    if (unknown.length) {
+      const r = unknown[0];
+      c.status = 'ask'; c.actions = [];
+      c.detail = r.ask || `Chưa rõ ai ở phòng ${r.src}, nên chưa tính được định mức theo cấp bậc. Trả lời ở mục Bảng kê đặt phòng.`;
+    } else if (over.length) {
+      const sum = over.reduce((a, r) => a + r.claimed - r.entitled, 0);
+      c.status = 'warn'; c.actions = ['explain'];
+      c.detail = `${c.note ? c.note + ' ' : ''}Vượt định mức ${fmt(sum)}đ (${over.map((r) => r.who + (r.place ? ' · ' + r.place : '')).join(', ')}). Sửa số tiền trên form, hoặc giải trình để kế toán quyết định.`;
+    } else {
+      c.status = 'ok'; c.detail = 'Mọi người đều trong định mức.';
+    }
+  }
+  function refreshAll(items, general) {
+    checksOf(items, general).forEach(({ c }) => { if (c.kind === 'rooms') refreshRooms(c); });
+    checksOf(items, general).forEach(({ c }) => { if (c.kind === 'norm') refreshNorm(c); });
+  }
 
   // ================= Luồng validate khi bấm Gửi =================
   // Demo: điền form + đính kèm chứng từ như người dùng tự làm trên ePayment (AI không tham gia bước này).
@@ -97,7 +141,7 @@
     render();
     if (S.progress >= PROGRESS.length) {
       const s = sc();
-      S.items = clone(s.items); S.general = clone(s.general);
+      S.items = clone(s.items); S.general = clone(s.general); refreshAll(S.items, S.general);
       S.stage = 'filled'; S.open = 0; S.view = 'check';
       log(`Bấm Gửi · AI kiểm tra ${S.items.length} khoản, ${S.files.length} file trong ${s.secs || 5} giây`, 'Trợ lý AI');
       decide(); return;
@@ -129,6 +173,15 @@
   const actions = {
     upload(id, sample) {
       const { c, it } = find(id);
+      if (c.kind === 'unreadable') {
+        recheck(it, () => {
+          c.status = 'ok'; c.title = `Đã đọc được bản rõ hơn của "${c.file}"`; c.detail = `Là ${c.resolvesType.toLowerCase()}: 18 món, tổng ${c.sample.amount}đ khớp hóa đơn.`;
+          const t = c.resolves && find(c.resolves).c;
+          if (t) { t.status = 'ok'; t.detail = `Có trong bản chụp rõ thay cho ${c.file}.`; }
+          log(`Tải bản rõ hơn của ${c.file}`);
+        });
+        return;
+      }
       const file = (c.title.replace(/^Thiếu /, '').slice(0, 30)) + (sample ? ' (mẫu)' : '') + '.pdf';
       recheck(it, () => {
         c.status = 'ok'; c.detail = `Đã có "${file}".`;
@@ -149,6 +202,42 @@
       c.explanation = text.trim(); c.status = 'waived'; delete S.edit[id];
       log(`Xác nhận không có: ${c.title.slice(0, 40)}…`);
       syncGate();
+    },
+    declare(id, f) {
+      const { c, it } = find(id);
+      if (!f.type) { c.error = 'Chọn loại hồ sơ trước.'; return; }
+      delete c.error; delete S.edit[id];
+      recheck(it, () => {
+        c.status = 'declared'; c.declared = f;
+        c.title = `"${c.file}": bạn tự khai là ${f.type.toLowerCase()}`;
+        c.detail = [f.so && `Số ${f.so}`, f.date && `ngày ${f.date}`, f.amount && `${f.amount}đ`, f.issuer].filter(Boolean).join(' · ') || 'Chưa nhập các trường chính.';
+        const t = c.resolves && f.type === c.resolvesType && find(c.resolves).c;
+        if (t) { t.status = 'declared'; t.detail = `Theo thông tin bạn tự khai từ ${c.file}. Kế toán sẽ kiểm tra lại.`; }
+        log(`Tự khai thông tin ${c.file}: ${f.type}`);
+      });
+    },
+    irrelevant(id) {
+      const { c } = find(id);
+      c.status = 'info'; c.level = 'I'; c.title = `"${c.file}": bạn đánh dấu không liên quan`; c.detail = 'AI bỏ qua file này khi kiểm tra. Kế toán vẫn thấy file.';
+      log(`Đánh dấu ${c.file} không liên quan`); syncGate();
+    },
+    room(id, code, who) {
+      const { c, it } = find(id);
+      if (!who) return;
+      recheck(it, () => {
+        c.rooms.find((r) => r.code === code).who = who;
+        it.checks.filter((x) => x.kind === 'norm').forEach((n) => n.norm.rows.filter((r) => r.room === code).forEach((r) => {
+          r.who = who === OTHER ? 'Người khác' : who; r.grade = c.people[who] || 'Chưa rõ'; r.rate = r.rates[c.people[who] || 'Nhân viên'];
+        }));
+        refreshRooms(c); it.checks.filter((x) => x.kind === 'norm').forEach(refreshNorm);
+        log(`Chỉ định phòng ${code}: ${who}`);
+      });
+    },
+    normPlace(id, i, name) {
+      const { c, it } = find(id);
+      const r = c.norm.rows[i]; const p = r.places.find((x) => x[0] === name);
+      if (!p) return;
+      recheck(it, () => { r.place = p[0]; r.rate = p[1]; refreshNorm(c); log(`Chọn nơi công tác: ${p[0]}`); });
     },
     done(id) {
       const { c, it } = find(id);
@@ -233,8 +322,37 @@
   // ================= Render: thành phần dùng chung =================
   const tag = (kind, text) => `<span class="tag ${kind}">${text}</span>`;
   // B: thiếu thì không gửi được. ĐK1: điều kiện biết từ đề nghị, xảy ra thì như B. ĐK2: AI nhắc, người lập xác nhận không có + lý do thì vẫn gửi; kế toán xem, được cho nợ.
-  const LEVEL = { B: tag('bad', 'Bắt buộc'), K1: tag('bad', 'ĐK1'), K2: tag('warn', 'ĐK2 · nhắc'), W: tag('warn', 'Cảnh báo'), I: '' };
-  const ICON = { ok: '✓', missing: '!', warn: '!', resolved: '✓', waived: '✓', info: 'i' };
+  const LEVEL = { B: tag('bad', 'Bắt buộc'), K1: tag('bad', 'ĐK1'), K2: tag('warn', 'ĐK2 · nhắc'), W: tag('warn', 'Cảnh báo'), N: tag('muted', 'Định mức'), I: '' };
+  const ICON = { ok: '✓', missing: '!', warn: '!', ask: '?', resolved: '✓', waived: '✓', declared: '✓', info: 'i' };
+
+  function roomsTable(c, mode) {
+    const opts = [...Object.keys(c.people), OTHER];
+    return `<table class="mini"><thead><tr><th>Mã đặt phòng · tên trên bảng kê</th><th class="num">Số tiền</th><th>Người ở</th></tr></thead><tbody>
+      ${c.rooms.map((r) => `<tr class="${r.who ? '' : 'q'}"><td>${esc(r.code)}<small>${esc(r.guest)} · ${esc(r.date)} · ${r.nights} đêm</small></td><td class="num">${fmt(r.amount)}</td>
+        <td>${r.who ? esc(r.who) : mode === 'user' ? `<select data-a="room" data-id="${c.id}" data-code="${r.code}"><option value="">Của ai?</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>` : '<span class="red">Chưa rõ</span>'}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+  function normTable(c, mode) {
+    const n = c.norm; const u = n.unit;
+    const rate = (r) => (n.cur === 'USD' ? r.rate + ' USD' : fmt(r.rate));
+    return `<table class="mini"><thead><tr><th>Người · nơi đến</th><th class="num">Định mức</th><th class="num">Đề nghị</th><th class="num">Vượt</th></tr></thead><tbody>
+      ${n.rows.map((r, i) => { const ov = r.entitled != null ? r.claimed - r.entitled : null; return `<tr class="${r.entitled == null ? 'q' : ov > 0 ? 'over' : ''}">
+        <td>${r.who ? esc(r.who) : '<i>Chưa rõ người</i>'}<small>${esc(r.grade || 'Cấp bậc ?')} · ${r.place ? esc(r.place) : mode === 'user' && r.places ? '' : 'nơi đến ?'}${r.src ? ' · ' + esc(r.src) : ''}</small>
+          ${!r.place && mode === 'user' && r.places ? `<select data-a="normPlace" data-id="${c.id}" data-i="${i}"><option value="">Nơi đến…</option>${r.places.map((p) => `<option value="${esc(p[0])}">${esc(p[0])} · ${fmt(p[1])}đ/${u}</option>`).join('')}</select>` : ''}</td>
+        <td class="num">${r.entitled != null ? fmt(r.entitled) : '—'}<small>${r.qty ?? '?'} ${u} × ${r.rate != null ? rate(r) : '?'}</small></td>
+        <td class="num">${fmt(r.claimed)}</td>
+        <td class="num ${ov > 0 ? 'red' : ''}">${ov == null ? '—' : ov > 0 ? fmt(ov) : '0'}</td></tr>`; }).join('')}
+      </tbody></table>
+      <small class="muted">${esc(n.basis)}${n.fx ? ` · tỷ giá ${fmt(n.fx)}` : ''}. ${esc(D.NORM_NOTE)}</small>`;
+  }
+  function declareForm(c) {
+    const types = [...window.EOS_CHECKLISTS.DOCS, 'Ủy quyền thanh toán', 'Khác'];
+    return `<div class="inline-form" data-declare="${c.id}">
+      <select id="dt-${c.id}"><option value="">Loại hồ sơ…</option>${types.map((t) => `<option>${esc(t)}</option>`).join('')}</select>
+      <div class="grid2"><input id="ds-${c.id}" placeholder="Số chứng từ"><input id="dd-${c.id}" placeholder="Ngày"><input id="da-${c.id}" placeholder="Số tiền"><input id="di-${c.id}" placeholder="Bên phát hành"></div>
+      <div class="row-acts"><button class="btn sm pri" data-a="saveDeclare" data-id="${c.id}">Lưu thông tin</button><button class="btn sm" data-a="fillDeclare" data-id="${c.id}">Điền ví dụ</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div>
+      <small class="muted">Thông tin bạn tự khai được gắn nhãn để kế toán biết.</small></div>`;
+  }
 
   function head(sub) {
     return `<header class="ai-head"><div><b>✦ Trợ lý AI</b><small>${sub}</small></div><button class="icon" data-a="collapse" title="Thu gọn">⟩</button></header>`;
@@ -244,20 +362,23 @@
   }
 
   function checkRow(c, mode) {
-    const open = c.status === 'missing' || c.status === 'warn';
-    const acts = open ? c.actions || [] : [];
+    const open = c.status === 'missing' || c.status === 'warn' || c.status === 'ask';
+    const acts = !open ? [] : c.kind === 'unreadable' && c.status === 'ask' ? ['upload', 'declare', 'irrelevant'] : c.actions || [];
     const dec = S.accDec[c.id];
     let html = `<div class="chk s-${c.status}">
       <span class="ico">${ICON[c.status]}</span>
       <div class="chk-body">
-        <div class="chk-title">${esc(c.title)} ${LEVEL[c.level]} ${c.status === 'resolved' ? tag('info', 'Đã giải trình') : ''} ${c.status === 'waived' ? tag('info', 'Xác nhận không có') : ''} ${dec ? (dec === 'ok' ? tag('ok', c.status === 'waived' ? 'Kế toán cho nợ' : 'Kế toán chấp nhận') : tag('bad', 'Yêu cầu bổ sung')) : ''}</div>
+        <div class="chk-title">${esc(c.title)} ${LEVEL[c.level]} ${c.status === 'resolved' ? tag('info', 'Đã giải trình') : ''} ${c.status === 'waived' ? tag('info', 'Xác nhận không có') : ''} ${c.status === 'ask' ? tag('ask', 'Cần bổ sung thông tin') : ''} ${c.status === 'declared' ? tag('ask', 'Người lập tự khai') : ''} ${dec ? (dec === 'ok' ? tag('ok', c.status === 'waived' ? 'Kế toán cho nợ' : 'Kế toán chấp nhận') : tag('bad', 'Yêu cầu bổ sung')) : ''}</div>
         ${c.detail ? `<div class="chk-detail">${esc(c.detail)}</div>` : ''}
         ${c.explanation ? `<div class="quote"><small>${c.status === 'waived' ? (mode === 'acc' ? 'Người đề nghị xác nhận không có hồ sơ, lý do' : 'Lý do không có hồ sơ') : mode === 'acc' ? 'Người đề nghị giải trình' : 'Giải trình của bạn'}</small>${esc(c.explanation)}</div>` : ''}
-        ${c.error ? `<div class="error">${esc(c.error)}</div>` : ''}`;
+        ${c.error ? `<div class="error">${esc(c.error)}</div>` : ''}
+        ${c.kind === 'rooms' ? roomsTable(c, mode) : ''}${c.kind === 'norm' ? normTable(c, mode) : ''}`;
     if (mode === 'user' && acts.length && !S.edit[c.id]) {
       html += `<div class="row-acts">
         ${acts.includes('pickType') ? `<select data-a="pickType" data-id="${c.id}"><option value="">Chọn loại hồ sơ…</option>${['Vé máy bay', 'Hóa đơn GTGT', 'Bảng kê', 'Khác'].map((o) => `<option>${o}</option>`).join('')}</select>` : ''}
-        ${acts.includes('upload') ? `<button class="btn sm pri" data-a="upload" data-id="${c.id}">Tải lên</button>` : ''}
+        ${acts.includes('upload') ? `<button class="btn sm pri" data-a="upload" data-id="${c.id}">${c.kind === 'unreadable' ? 'Tải bản rõ hơn' : 'Tải lên'}</button>` : ''}
+        ${acts.includes('declare') ? `<button class="btn sm" data-a="edit" data-v="declare" data-id="${c.id}">Tự khai thông tin</button>` : ''}
+        ${acts.includes('irrelevant') ? `<button class="btn sm ghost" data-a="irrelevant" data-id="${c.id}">Không liên quan</button>` : ''}
         ${acts.includes('sample') ? `<button class="btn sm" data-a="sample" data-id="${c.id}">Dùng file mẫu</button>` : ''}
         ${acts.includes('otherTicket') ? `<button class="btn sm" data-a="edit" data-v="ticket" data-id="${c.id}">Có ở ticket khác</button>` : ''}
         ${acts.includes('explain') ? `<button class="btn sm" data-a="edit" data-v="explain" data-id="${c.id}">Giải trình</button>` : ''}
@@ -269,6 +390,7 @@
       html += `<div class="inline-form"><textarea id="f-${c.id}" rows="3" placeholder="Lý do / thông tin cho kế toán…"></textarea>
         <div class="row-acts"><button class="btn sm pri" data-a="saveExplain" data-id="${c.id}">Lưu giải trình</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div></div>`;
     }
+    if (S.edit[c.id] === 'declare') html += declareForm(c);
     if (S.edit[c.id] === 'waive') {
       html += `<div class="inline-form"><textarea id="f-${c.id}" rows="2" placeholder="Vì sao không có? VD: sale đi gặp khách hàng, không cần giấy đi đường"></textarea>
         <div class="row-acts"><button class="btn sm pri" data-a="saveWaive" data-id="${c.id}">Xác nhận không có</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div>
@@ -278,7 +400,7 @@
       html += `<div class="inline-form"><div class="row-acts"><input id="f-${c.id}" placeholder="Mã ticket, vd 2229871"><button class="btn sm pri" data-a="saveTicket" data-id="${c.id}">Kiểm tra</button><button class="btn sm ghost" data-a="cancelEdit" data-id="${c.id}">Hủy</button></div>
         <small class="muted">AI chỉ mở được ticket bạn có quyền xem.</small></div>`;
     }
-    if (mode === 'acc' && ['warn', 'resolved', 'missing', 'waived'].includes(c.status) && !dec) {
+    if (mode === 'acc' && ['warn', 'resolved', 'missing', 'waived', 'declared'].includes(c.status) && !dec) {
       html += `<div class="row-acts"><button class="btn sm" data-a="accDec" data-v="ok" data-id="${c.id}">${c.status === 'waived' ? 'Cho nợ hồ sơ' : 'Chấp nhận'}</button><button class="btn sm" data-a="accDec" data-v="req" data-id="${c.id}">Yêu cầu bổ sung</button></div>`;
     }
     return html + '</div></div>';
@@ -422,7 +544,27 @@
     'k3-2': 'Đi gặp khách hàng Đà Nẵng (vai trò sale), không cần giấy đi đường.',
     'k5-5': 'Hãng chỉ xuất 1 hóa đơn cho 2 vé, tên và chặng từng người đã có trên boarding pass.',
     'k6-2': 'Nhà hàng không xuất phiếu tính tiền riêng, chi tiết món đã có trên hóa đơn PDF.',
+    'k4-n': 'Lịch họp ở Kuala Lumpur đổi sang đi cùng đoàn Singapore, trưởng bộ phận đồng ý tính mức Singapore cả 4 ngày (email đính kèm).',
+    'k5-n': 'Khách sạn do admin đặt theo giá đoàn, chênh 80.000đ vì phụ thu cuối tuần.',
   };
+  // Mẫu cho kế toán: người lập đã trả lời các câu hỏi bổ sung thông tin
+  function answerDefaults(items, general) {
+    checksOf(items, general).forEach(({ c }) => {
+      if (c.kind === 'unreadable' && c.status === 'ask') {
+        c.status = 'declared'; c.declared = c.sample; c.title = `"${c.file}": người lập tự khai là ${c.sample.type.toLowerCase()}`;
+        c.detail = `Số ${c.sample.so} · ngày ${c.sample.date} · ${c.sample.amount}đ · ${c.sample.issuer}`;
+      }
+      if (c.kind === 'rooms') c.rooms.forEach((r) => { if (!r.who) r.who = r.def; });
+      if (c.kind === 'norm') c.norm.rows.forEach((r) => {
+        if (!r.place && r.places) { const p = r.places.find((x) => x[0] === r.def); r.place = p[0]; r.rate = p[1]; }
+      });
+    });
+    items.forEach((it) => {
+      const rc = it.checks.find((c) => c.kind === 'rooms');
+      if (rc) it.checks.filter((c) => c.kind === 'norm').forEach((n) => n.norm.rows.filter((r) => r.room).forEach((r) => { const w = rc.rooms.find((x) => x.code === r.room).who; r.who = w; r.grade = rc.people[w]; r.rate = r.rates[r.grade]; }));
+    });
+    refreshAll(items, general);
+  }
   function accData(id) {
     if (S.acc[id]) return S.acc[id];
     const t = D.ACC_TICKETS.find((x) => x.id === id);
@@ -439,7 +581,8 @@
         return it;
       });
       general = clone(s.general);
-      [...items.flatMap((i) => i.checks), ...general].forEach((c) => { if (DEFAULT_EXPL[c.id]) { c.explanation = DEFAULT_EXPL[c.id]; c.status = c.level === 'K2' ? 'waived' : 'resolved'; } });
+      answerDefaults(items, general);
+      [...items.flatMap((i) => i.checks), ...general].forEach((c) => { if (DEFAULT_EXPL[c.id]) { c.explanation = DEFAULT_EXPL[c.id]; if (c.status !== 'ok') c.status = c.level === 'K2' ? 'waived' : 'resolved'; } });
     }
     S.acc[id] = { t, s, items, general, open: 0, view: 'check',
       history: [{ time: '09:12', who: t.creator, text: 'Gửi đề nghị', version: 1 }] };
@@ -493,6 +636,9 @@
       cancelEdit: () => { delete S.edit[id]; },
       saveExplain: () => actions.explain(id, document.getElementById('f-' + id).value),
       saveWaive: () => actions.waive(id, document.getElementById('f-' + id).value),
+      irrelevant: () => actions.irrelevant(id),
+      saveDeclare: () => { const g = (k) => document.getElementById(k + '-' + id).value.trim(); actions.declare(id, { type: g('dt'), so: g('ds'), date: g('dd'), amount: g('da'), issuer: g('di') }); },
+      fillDeclare: () => { const x = find(id).c.sample; document.getElementById('dt-' + id).value = x.type; document.getElementById('ds-' + id).value = x.so; document.getElementById('dd-' + id).value = x.date; document.getElementById('da-' + id).value = x.amount; document.getElementById('di-' + id).value = x.issuer; return 'keep'; },
       done: () => actions.done(id),
       saveTicket: () => actions.ticket(id, document.getElementById('f-' + id).value),
       recheckChanged: () => actions.recheckChanged(),
@@ -522,13 +668,15 @@
         S.accDec = {};
       },
     };
-    if (handlers[a]) { handlers[a](); render(); }
+    if (handlers[a] && handlers[a]() !== 'keep') render();
   });
   document.addEventListener('change', (e) => {
     const s = e.target.closest('#ai-root select[data-a]');
     if (!s) return;
     if (s.dataset.a === 'pickType') actions.pickType(s.dataset.id, s.value);
     if (s.dataset.a === 'budget') actions.budget(+s.dataset.no, +s.dataset.i, s.value);
+    if (s.dataset.a === 'room') actions.room(s.dataset.id, s.dataset.code, s.value);
+    if (s.dataset.a === 'normPlace') actions.normPlace(s.dataset.id, +s.dataset.i, s.value);
     if (s.dataset.a === 'pickSet') { window.AI.setScenario(s.value); window.SIM && SIM.syncScenario(s.value); }
     render();
   });
