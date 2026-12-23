@@ -203,6 +203,8 @@ window.EOS_DATA = (() => {
   // questions: không dùng ở chế độ chỉ validate (giữ lại cho giai đoạn hỗ trợ tạo hồ sơ sau này).
   // Checklist chỉ kiểm có / không có hồ sơ và tính hợp lệ. Định mức, hạn mức không kiểm ở đây.
   // =====================================================================
+  // Định mức dùng trong demo là SỐ GIẢ ĐỊNH, chưa lấy từ QĐ 03/05 thật của FCI.
+  const NORM_NOTE = 'Số định mức trong demo là giả định, chưa lấy từ quy định thật.';
   const ME_BANK = { acc: '**** 1908', name: 'NGOC DB', bank: 'Ngân hàng Mẫu', branch: 'CN Hà Nội' };
   const ME = 'Ngọc DB (cá nhân)';
 
@@ -212,13 +214,13 @@ window.EOS_DATA = (() => {
     label: 'PC CTP trong nước',
     name: 'Phụ cấp công tác phí trong nước',
     paymentType: 'Thanh toán', secs: 6,
-    title: 'Phụ cấp công tác Đà Nẵng 02–05/12/2026',
+    title: 'Phụ cấp công tác miền Trung 02–05/12/2026',
     row: '1',
     prep: [
       ['B', 'QĐ / Tờ trình cử đi công tác', ''],
       ['ĐK2', 'Giấy đi đường, hoặc QĐ cử đi kèm bằng chứng lộ trình (vé, boarding pass)', 'Cần khi không phải sale đi công tác gặp khách hàng'],
     ],
-    aiDoes: ['Nhận diện khoản chi trên đề nghị: dòng 1 "Phụ cấp công tác phí trong nước"', 'Kiểm tra có tờ trình cử đi công tác, đã duyệt đủ', 'Nhắc giấy đi đường / bằng chứng lộ trình nếu thiếu', 'Kiểm tra hợp lệ: chữ ký, ngày tháng khớp đề nghị'],
+    aiDoes: ['Nhận diện khoản chi trên đề nghị: dòng 1 "Phụ cấp công tác phí trong nước"', 'Kiểm tra có tờ trình cử đi công tác, đã duyệt đủ', 'Nhắc giấy đi đường / bằng chứng lộ trình nếu thiếu', 'Tính định mức phụ cấp theo cấp bậc, nơi đến, số ngày; hỏi bạn nếu tờ trình không ghi rõ nơi đến'],
     files: [
       { name: 'TT công tác 88123.pdf', type: 'Tờ trình công tác · 2 người', item: 1 },
       { name: 'Giấy đi đường_NgocDB.pdf', type: 'Giấy đi đường', item: 1 },
@@ -242,7 +244,12 @@ window.EOS_DATA = (() => {
             detail: 'TT 88123 mới có chữ ký người đi và trưởng bộ phận, chưa có chữ ký Giám đốc. Tải bản đã duyệt đủ.', actions: ['upload'] },
           { id: 'k3-2', level: 'K2', title: 'Chưa có giấy đi đường hoặc bằng chứng lộ trình', status: 'warn',
             detail: 'Giấy đi đường chưa có xác nhận nơi đến, vé tàu chỉ có chiều đi. Nếu bạn là sale đi gặp khách hàng thì không cần: xác nhận không có và ghi lý do.', actions: ['upload', 'waive'] },
-          { id: 'k3-3', level: 'I', title: 'Ngày trên đề nghị khớp tờ trình', status: 'info', detail: 'Đà Nẵng 02–05/12/2026.' },
+          { id: 'k3-3', level: 'I', title: 'Ngày trên đề nghị khớp tờ trình', status: 'info', detail: '02–05/12/2026, 4 ngày.' },
+          { id: 'k3-n', level: 'N', kind: 'norm', title: 'Định mức phụ cấp lưu trú',
+            norm: { unit: 'ngày', cur: 'VND', basis: 'QĐ 05-QD/NS/HDCV/FC (công tác trong nước)',
+              rows: [{ who: 'Ngọc DB', grade: 'Nhân viên', place: null, qty: 4, claimed: 800000,
+                ask: 'Tờ trình 88123 ghi nơi đến "Miền Trung". Bạn công tác ở đâu?',
+                places: [['Đà Nẵng', 200000, 'TP trực thuộc TW'], ['Quảng Nam / tỉnh khác', 150000, 'Tỉnh, thành khác']], def: 'Đà Nẵng' }] } },
         ],
       },
     ],
@@ -256,17 +263,18 @@ window.EOS_DATA = (() => {
     label: 'PC CTP nước ngoài',
     name: 'Phụ cấp công tác phí nước ngoài',
     paymentType: 'Thanh toán', secs: 7,
-    title: 'Phụ cấp công tác Singapore 07–10/12/2026',
+    title: 'Phụ cấp công tác Singapore, Malaysia 07–10/12/2026',
     row: '2',
     prep: [
       ['B', 'QĐ / Tờ trình cử đi công tác nước ngoài', ''],
       ['B', 'Thẻ lên máy bay (boarding pass) cả chiều đi và chiều về', 'Ảnh chụp từ app hãng bay cũng được'],
     ],
-    aiDoes: ['Nhận diện khoản chi: dòng 2 "Phụ cấp công tác phí nước ngoài"', 'Kiểm tra có QĐ cử đi công tác, đã ký', 'Kiểm tra đủ boarding pass chiều đi và chiều về, khớp tên', 'Nhận ra file không phải boarding pass (email check-in, lịch trình)'],
+    aiDoes: ['Nhận diện khoản chi: dòng 2 "Phụ cấp công tác phí nước ngoài"', 'Kiểm tra có QĐ cử đi công tác, đã ký', 'Kiểm tra đủ boarding pass các chặng, khớp tên; nhận ra file không phải boarding pass', 'Xác định ở nước nào bao nhiêu ngày (từ QĐ và boarding pass), tính định mức theo từng nước'],
     files: [
       { name: 'QĐ cử đi công tác 1207-SG.pdf', type: 'QĐ cử đi công tác nước ngoài', item: 1 },
-      { name: 'Boarding pass HAN-SIN.pdf', type: 'Thẻ lên máy bay · chiều đi', item: 1 },
-      { name: 'checkin_SIN-HAN.png', type: 'Email check-in (không phải thẻ lên máy bay)', item: 1 },
+      { name: 'Boarding pass HAN-SIN.pdf', type: 'Thẻ lên máy bay · 07/12', item: 1 },
+      { name: 'Boarding pass SIN-KUL.pdf', type: 'Thẻ lên máy bay · 09/12', item: 1 },
+      { name: 'checkin_KUL-HAN.png', type: 'Email check-in (không phải thẻ lên máy bay)', item: 1 },
       { name: 'Lịch làm việc AWS Summit.pdf', type: 'Tài liệu tham khảo', item: 1 },
     ],
     questions: [
@@ -274,18 +282,25 @@ window.EOS_DATA = (() => {
         options: [['Từ 07/12 theo QĐ', '4 ngày'], ['Từ 06/12', '5 ngày, cần giải trình']] },
     ],
     header: { method: 'Chuyển khoản', receiver: 'Cá nhân', term: 'Ngay',
-      desc: 'Phụ cấp công tác phí Singapore 07–10/12/2026 (QĐ 1207/QĐ-FCI)', period: '12-2026', bank: ME_BANK },
+      desc: 'Phụ cấp công tác phí Singapore, Malaysia 07–10/12/2026 (QĐ 1207/QĐ-FCI)', period: '12-2026', bank: ME_BANK },
     advance: 0,
     items: [
       {
         no: 1, kind: 'Phụ cấp nước ngoài 4 ngày', group: 'Phụ cấp công tác phí nước ngoài',
         invoice: { type: 'Phụ cấp CTP nước ngoài', so: 'QĐ 1207', kh: '', date: '10-12-2026', mst: '', ncc: ME, goods: '4 ngày × 60 USD · tỷ giá 25.400', amount: 6096000, vat: 0, total: 6096000 },
-        docs: ['QĐ cử đi công tác 1207-SG.pdf', 'Boarding pass HAN-SIN.pdf', 'checkin_SIN-HAN.png', 'Lịch làm việc AWS Summit.pdf'],
-        alloc: [{ who: 'Ngọc DB · Singapore 07–10/12', budget: BUDGET.PMO, period: '12-2026', amount: 6096000 }],
+        docs: ['QĐ cử đi công tác 1207-SG.pdf', 'Boarding pass HAN-SIN.pdf', 'Boarding pass SIN-KUL.pdf', 'checkin_KUL-HAN.png', 'Lịch làm việc AWS Summit.pdf'],
+        alloc: [{ who: 'Ngọc DB · SIN, KUL 07–10/12', budget: BUDGET.PMO, period: '12-2026', amount: 6096000 }],
         checks: [
-          { id: 'k4-1', level: 'B', title: 'Quyết định cử đi công tác', status: 'ok', detail: 'QĐ 1207/QĐ-FCI do TGĐ ký: Singapore, 07–10/12/2026, 1 người.' },
+          { id: 'k4-1', level: 'B', title: 'Quyết định cử đi công tác', status: 'ok', detail: 'QĐ 1207/QĐ-FCI do TGĐ ký: Singapore và Malaysia, 07–10/12/2026, 1 người.' },
           { id: 'k4-2', level: 'B', title: 'Thiếu thẻ lên máy bay chiều về', status: 'missing',
-            detail: 'Đã có boarding pass chiều đi HAN–SIN. "checkin_SIN-HAN.png" là email check-in, không phải thẻ lên máy bay. Tải boarding pass SIN–HAN (ảnh chụp app hãng bay cũng được).', actions: ['upload', 'sample'] },
+            detail: 'Đã có boarding pass HAN–SIN (07/12) và SIN–KUL (09/12). "checkin_KUL-HAN.png" là email check-in, không phải thẻ lên máy bay. Tải boarding pass KUL–HAN (ảnh chụp app hãng bay cũng được).', actions: ['upload', 'sample'] },
+          { id: 'k4-n', level: 'N', kind: 'norm', title: 'Định mức phụ cấp theo từng nước',
+            note: 'Đề nghị tính cả 4 ngày theo mức Singapore. Boarding pass cho thấy 09–10/12 ở Malaysia, mức thấp hơn.',
+            norm: { unit: 'ngày', cur: 'USD', fx: 25400, basis: 'QĐ 03-QD/NS/HDCV/FCI (công tác nước ngoài)',
+              rows: [
+                { who: 'Ngọc DB', grade: 'Nhân viên', place: 'Singapore', qty: 2, rate: 60, claimed: 3048000, src: '07–08/12 · BP HAN–SIN' },
+                { who: 'Ngọc DB', grade: 'Nhân viên', place: 'Malaysia', qty: 2, rate: 45, claimed: 3048000, src: '09–10/12 · BP SIN–KUL' },
+              ] } },
           { id: 'k4-5', level: 'I', title: '"Lịch làm việc AWS Summit.pdf" không thuộc checklist', status: 'info', detail: 'Vẫn đính kèm để kế toán tham khảo, AI không kiểm tra file này.' },
         ],
       },
@@ -304,17 +319,19 @@ window.EOS_DATA = (() => {
     row: '3',
     prep: [
       ['B', 'Hóa đơn (khách sạn, vé máy bay, taxi / Grab…)', 'Hóa đơn điện tử phải có đủ XML và PDF'],
+      ['B', 'Bảng kê đặt phòng (mã đặt phòng, tên khách, số đêm, số tiền)', 'Khi 1 hóa đơn khách sạn gồm nhiều phòng / nhiều người'],
       ['B', 'QĐ / Tờ trình cử đi công tác', ''],
       ['ĐK1', 'Ủy quyền thanh toán', 'Cần khi cá nhân tự thanh toán các khoản chi phí'],
       ['ĐK2', 'Hợp đồng / Phụ lục', 'Khi mua qua hợp đồng với nhà cung cấp'],
       ['ĐK2', 'Boarding pass / bằng chứng lộ trình', 'Khi đi máy bay'],
       ['ĐK2', 'Bảng kê sử dụng vé máy bay', 'Khi 1 hóa đơn vé cho nhiều người'],
     ],
-    aiDoes: ['Nhận diện khoản chi: dòng 3 "Chi phí chuyến công tác có hóa đơn"', 'Kiểm tra mỗi hóa đơn điện tử có đủ XML + PDF, MST bên mua là FCI', 'Áp điều kiện ĐK1 từ thông tin trên đề nghị (người nhận tiền, hình thức trả)', 'Nhắc hồ sơ ĐK2 còn thiếu, cho ghi lý do'],
+    aiDoes: ['Nhận diện khoản chi: dòng 3 "Chi phí chuyến công tác có hóa đơn"', 'Kiểm tra mỗi hóa đơn điện tử có đủ XML + PDF, MST bên mua là FCI', 'Hóa đơn phòng nhiều người: đọc bảng kê, ghép mã đặt phòng với người trong tờ trình; hỏi bạn dòng nào không rõ của ai', 'Tính định mức lưu trú từng người theo cấp bậc, nơi đến, số đêm', 'Áp điều kiện ĐK1 từ thông tin trên đề nghị; nhắc hồ sơ ĐK2 còn thiếu'],
     files: [
       { name: 'TT công tác 88310.pdf', type: 'Tờ trình công tác · 2 người', item: 0 },
       { name: 'HĐ KS 0002211.pdf', type: 'Hóa đơn GTGT · khách sạn', item: 1 },
       { name: 'HĐ KS 0002211.xml', type: 'Hóa đơn XML', item: 1 },
+      { name: 'Bảng kê đặt phòng KS 12-2026.xlsx', type: 'Bảng kê · 2 mã đặt phòng', item: 1 },
       { name: 'HĐ vé máy bay 0815532.pdf', type: 'Hóa đơn GTGT · vé 2 hành khách', item: 2 },
       { name: 'HĐ vé máy bay 0815532.xml', type: 'Hóa đơn XML', item: 2 },
       { name: 'Boarding pass x4.pdf', type: 'Thẻ lên máy bay · 4 thẻ', item: 2 },
@@ -330,15 +347,29 @@ window.EOS_DATA = (() => {
     items: [
       {
         no: 1, kind: 'Lưu trú khách sạn', group: 'Công tác có hóa đơn (KS, vé, taxi)',
-        invoice: { type: 'Hóa đơn GTGT', so: '0002211', kh: '1C26TKS', date: '10-12-2026', mst: '0301 000 555', ncc: 'Cty TNHH Khách sạn Mẫu Sài Gòn', goods: 'Tiền phòng 09–10/12 · 2 phòng', amount: 2000000, vat: 8, total: 2160000 },
-        docs: ['HĐ KS 0002211.pdf', 'HĐ KS 0002211.xml', 'TT công tác 88310.pdf'],
+        invoice: { type: 'Hóa đơn GTGT', so: '0002211', kh: '1C26TKS', date: '10-12-2026', mst: '0301 000 555', ncc: 'Cty TNHH Khách sạn Mẫu Sài Gòn', goods: 'Tiền phòng theo bảng kê đặt phòng', amount: 2000000, vat: 8, total: 2160000 },
+        docs: ['HĐ KS 0002211.pdf', 'HĐ KS 0002211.xml', 'Bảng kê đặt phòng KS 12-2026.xlsx', 'TT công tác 88310.pdf'],
         alloc: [
           { who: 'Ngọc DB · 09–10/12', budget: BUDGET.PMO, period: '12-2026', amount: 1080000 },
           { who: 'Hoàng Minh Tuấn · 09–10/12', budget: BUDGET.LAB, period: '12-2026', amount: 1080000 },
         ],
         checks: [
-          { id: 'k5-1', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'Đủ XML + PDF, có mã CQT, chữ ký số hợp lệ, MST bên mua là FCI.' },
-          { id: 'k5-2', level: 'B', title: 'Tờ trình công tác từng người', status: 'ok', detail: 'TT 88310 có cả 2 người, khớp tên khách trên hóa đơn.' },
+          { id: 'k5-1', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'Đủ XML + PDF, có mã CQT, chữ ký số hợp lệ, MST bên mua là FCI. Hóa đơn gồm 2 đặt phòng.' },
+          { id: 'k5-2', level: 'B', title: 'Tờ trình công tác từng người', status: 'ok', detail: 'TT 88310 có 2 người: Ngọc DB (Nhân viên), Hoàng Minh Tuấn (Trưởng nhóm), HCM 09–10/12.' },
+          { id: 'k5-r', level: 'B', kind: 'rooms', title: 'Bảng kê đặt phòng',
+            note: 'Hóa đơn do admin đặt tập trung, không ghi tên khách. AI đọc bảng kê, ghép từng mã đặt phòng với người trong tờ trình 88310.',
+            people: { 'Ngọc DB': 'Nhân viên', 'Hoàng Minh Tuấn': 'Trưởng nhóm' },
+            rooms: [
+              { code: 'BK-8812', guest: 'DANG BICH NGOC', date: '09–10/12', nights: 1, amount: 1080000, who: 'Ngọc DB' },
+              { code: 'BK-8813', guest: 'MR TUAN', date: '09–10/12', nights: 1, amount: 1080000, who: null, def: 'Hoàng Minh Tuấn',
+                why: 'Tên trên bảng kê chỉ có "MR TUAN". Đơn vị có 2 người tên Tuấn, AI không chắc là ai.' },
+            ] },
+          { id: 'k5-n', level: 'N', kind: 'norm', title: 'Định mức lưu trú từng người',
+            norm: { unit: 'đêm', cur: 'VND', basis: 'QĐ 05-QD/NS/HDCV/FC (công tác trong nước) · TP.HCM',
+              rows: [
+                { who: 'Ngọc DB', grade: 'Nhân viên', place: 'TP.HCM', qty: 1, rate: 1000000, claimed: 1080000, src: 'BK-8812' },
+                { who: null, grade: null, place: 'TP.HCM', qty: 1, claimed: 1080000, src: 'BK-8813', room: 'BK-8813', rates: { 'Nhân viên': 1000000, 'Trưởng nhóm': 1200000 } },
+              ] } },
         ],
       },
       {
@@ -389,12 +420,13 @@ window.EOS_DATA = (() => {
       ['B', 'Cập nhật thông tin vào file theo dõi hạn mức của TTKD', 'Cần làm ngay khi phát sinh chi phí'],
       ['ĐK2', 'Phiếu tính tiền / Bảng kê kèm hóa đơn', 'Khi hóa đơn ghi "theo bảng kê đính kèm"'],
     ],
-    aiDoes: ['Nhận diện khoản chi: dòng 5 "Tiếp khách"', 'Kiểm tra hóa đơn XML + PDF, MST bên mua là FCI', 'Kiểm tra có bill quẹt thẻ / chứng từ chuyển khoản khớp số tiền', 'Tra file theo dõi hạn mức TTKD xem đã ghi khoản chi này chưa (chỉ kiểm có ghi, không kiểm hạn mức)'],
+    aiDoes: ['Nhận diện khoản chi: dòng 5 "Tiếp khách"', 'Kiểm tra hóa đơn XML + PDF, MST bên mua là FCI', 'File không đọc được hoặc không hiểu: hỏi bạn tải bản rõ hơn hoặc tự khai thông tin', 'Kiểm tra có bill quẹt thẻ / chứng từ chuyển khoản khớp số tiền', 'Tra file theo dõi hạn mức TTKD xem đã ghi khoản chi này chưa (chỉ kiểm có ghi, không kiểm hạn mức)'],
     files: [
       { name: 'HĐ nhà hàng 0003478.pdf', type: 'Hóa đơn GTGT · ăn uống', item: 1 },
       { name: 'HĐ nhà hàng 0003478.xml', type: 'Hóa đơn XML', item: 1 },
       { name: 'Bill quẹt thẻ 28.11.jpg', type: 'Bill quẹt thẻ tín dụng', item: 1 },
       { name: 'Email mời khách.pdf', type: 'Email · danh sách 6 khách', item: 1 },
+      { name: 'IMG_2041.jpg', type: null, item: 1 },
     ],
     questions: [
       { step: 'T3 · Khách hàng', q: 'Email mời có 6 khách từ 2 công ty. Ghi khách hàng nào vào file theo dõi hạn mức?',
@@ -407,10 +439,14 @@ window.EOS_DATA = (() => {
       {
         no: 1, kind: 'Tiếp khách', group: 'Tiếp khách',
         invoice: { type: 'Hóa đơn GTGT', so: '0003478', kh: '1C26TNH', date: '28-11-2026', mst: '0105 000 777', ncc: 'Cty TNHH Nhà hàng Mẫu', goods: 'Dịch vụ ăn uống theo bảng kê', amount: 9966389, vat: 8, total: 10763700 },
-        docs: ['HĐ nhà hàng 0003478.pdf', 'HĐ nhà hàng 0003478.xml', 'Bill quẹt thẻ 28.11.jpg', 'Email mời khách.pdf'],
+        docs: ['HĐ nhà hàng 0003478.pdf', 'HĐ nhà hàng 0003478.xml', 'Bill quẹt thẻ 28.11.jpg', 'Email mời khách.pdf', 'IMG_2041.jpg'],
         alloc: [{ who: 'Tiếp khách Ngân hàng Mẫu · 6 khách', budget: BUDGET.TK, period: '11-2026', amount: 10763700 }],
         checks: [
           { id: 'k6-1', level: 'B', title: 'Hóa đơn GTGT', status: 'ok', detail: 'XML hợp lệ, MST bên mua là FCI, ngày 28/11/2026.' },
+          { id: 'k6-u', level: 'I', kind: 'unreadable', file: 'IMG_2041.jpg', title: 'AI không đọc được "IMG_2041.jpg"', status: 'ask',
+            detail: 'Ảnh chụp bị mờ và nghiêng, không đọc được số tiền, ngày, bên phát hành; không khớp loại hồ sơ nào. File này chưa được tính là "có hồ sơ".',
+            resolves: 'k6-2', resolvesType: 'Phiếu tính tiền / Bảng kê kèm hóa đơn',
+            sample: { type: 'Phiếu tính tiền / Bảng kê kèm hóa đơn', so: 'PTT 1128-07', date: '28/11/2026', amount: '10.763.700', issuer: 'Nhà hàng Mẫu' } },
           { id: 'k6-2', level: 'K2', title: 'Chưa có bảng kê món kèm hóa đơn', status: 'warn',
             detail: 'Hóa đơn ghi "Dịch vụ ăn uống theo bảng kê đính kèm". Tải phiếu tính tiền, hoặc xác nhận không có và ghi lý do.', actions: ['upload', 'waive'] },
           { id: 'k6-3', level: 'B', title: 'Bill quẹt thẻ', status: 'ok', detail: 'Thẻ **** 4421 ngày 28/11, 10.763.700đ khớp hóa đơn.' },
@@ -506,7 +542,7 @@ window.EOS_DATA = (() => {
   };
 
 
-  return { FCI_SETS, USER, ACC, APPROVAL_UNITS, AI_PAYMENT_TYPES, SCENARIOS, MY_TICKETS, ACC_TICKETS, VISIBLE_TICKETS, BUDGET };
+  return { NORM_NOTE, FCI_SETS, USER, ACC, APPROVAL_UNITS, AI_PAYMENT_TYPES, SCENARIOS, MY_TICKETS, ACC_TICKETS, VISIBLE_TICKETS, BUDGET };
 })();
 
 window.fmt = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('vi-VN'));
