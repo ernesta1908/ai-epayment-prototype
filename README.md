@@ -26,6 +26,18 @@ Hóa đơn điện tử cần đủ XML và PDF. Checklist chỉ kiểm có / kh
 | Chi phí chuyến công tác có hóa đơn (3) | HCM 09–10/12, KS + vé + Grab | B: hóa đơn Grab thiếu XML · ĐK1: tự thanh toán → cần ủy quyền thanh toán · ĐK2: vé 2 khách → bảng kê sử dụng vé |
 | Tiếp khách (5) | Nhà hàng, tự quẹt thẻ | B: chưa cập nhật file theo dõi hạn mức TTKD · ĐK2: hóa đơn "theo bảng kê" → thiếu bảng kê món |
 
+### Khi AI cần bạn bổ sung thông tin
+
+Ngoài Đạt / Chặn / Cần giải trình còn có kết quả **Cần bổ sung thông tin**: AI không tự đoán mà hỏi ngay trên tab AI; chưa trả lời thì chưa tạo ticket.
+
+| Tình huống | Có trong bộ | Người lập làm gì |
+|---|---|---|
+| Chứng từ không đọc được / không hiểu (ảnh mờ, thiếu trang, không khớp loại nào) | Tiếp khách | Tải bản rõ hơn, hoặc tự khai loại hồ sơ + số, ngày, số tiền, bên phát hành (gắn nhãn "Người lập tự khai" cho kế toán), hoặc đánh dấu không liên quan |
+| Hóa đơn khách sạn admin đặt nhiều phòng | Công tác có hóa đơn | AI đọc bảng kê, ghép mã đặt phòng với người trong tờ trình; dòng không chắc thì hỏi "phòng này của ai?". Người ngoài tờ trình thì chặn |
+| Định mức lưu trú / phụ cấp theo từng người | PC CTP trong nước, nước ngoài, Công tác có hóa đơn | AI tính theo cấp bậc, nơi đến (quốc tế theo từng nước, xác định từ QĐ + boarding pass), số ngày / đêm. Không rõ nơi đến thì hỏi; vượt thì giải trình, kế toán quyết định |
+
+Số định mức trong demo là **giả định**, chưa lấy từ QĐ 03 / 05 thật của FCI.
+
 Checklist lấy từ folder *FPT - Checklist ho so thanh toan* (10 pháp nhân, `js/checklists.js`); demo chạy theo checklist FCI. Trang Cấu hình xem được checklist từng pháp nhân.
 Hai kịch bản cũ (Công tác HCM nhiều người, Vệ sinh VP có trả trước) để ở nhóm *Mẫu nâng cao*.
 

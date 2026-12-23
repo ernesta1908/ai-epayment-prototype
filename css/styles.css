@@ -251,3 +251,19 @@ body.full .page-full { display: block; flex: 1; overflow: auto; background: #f4f
 .cfg-table tr.sec td { background: #f1edff; font-weight: 700; color: #4b36b8; }
 .cfg-table tr.p1 td:first-child { box-shadow: inset 3px 0 #6d4ef2; }
 .prep > small.muted { color: var(--sub); font-size: 11.5px; }
+
+/* Cần bổ sung thông tin · bảng kê đặt phòng · định mức */
+.tag.ask { background: #efeaff; color: #5b3fd6; }
+.chk.s-ask .ico, .chk.s-declared .ico { background: var(--p); }
+table.mini { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 2px; }
+table.mini th { text-align: left; font-weight: 600; color: var(--sub); border-bottom: 1px solid #e6e3f0; padding: 4px 4px; white-space: nowrap; }
+table.mini td { border-bottom: 1px solid #f0eef6; padding: 4px 4px; vertical-align: top; }
+table.mini td small { display: block; color: var(--sub); }
+table.mini td.num { text-align: right; white-space: nowrap; }
+table.mini tr.q td { background: #f7f5ff; }
+table.mini tr.over td { background: #fff6e5; }
+table.mini select { max-width: 120px; font-size: 11.5px; margin-top: 3px; }
+table.mini th, table.mini td { white-space: normal; }
+table.mini th.num { text-align: right; }
+.inline-form .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.inline-form input, .inline-form select { border: 1px solid #cfc6f5; border-radius: 8px; padding: 6px 8px; min-width: 0; }
